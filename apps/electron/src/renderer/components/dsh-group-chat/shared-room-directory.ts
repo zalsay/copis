@@ -3,6 +3,8 @@ import { useEffect, useState, useCallback } from 'react'
 import { workingAuthLifecycleEpochAtom, workingAuthStateAtom } from '@/atoms/working-atoms'
 import { roomMenuActions, type DshRoomSidebarSnapshot, type RoomMenuAction } from '@copis/shared/types/dsh'
 import { toast } from 'sonner'
+import { notificationsEnabledAtom, notificationSoundEnabledAtom, notificationSoundsAtom, sendDesktopNotification } from '@/atoms/notifications'
+import { revealDshWorkspaceAtom } from '@/atoms/dsh-navigation'
 import { copyTextToClipboard } from '@/lib/clipboard'
 import { readSharedRoom, type SharedRoom } from './shared-room-data'
 
@@ -196,7 +198,7 @@ export const roomDirectoryAction = atom(null, async (get, set, action: Intent) =
 })
 
 /** 侧栏只做导航和打开表单。已登录用户的写操作仍须在主窗口提交。 */
-export function useRoomSidebarBridge(ready: boolean, clientGeneration: number) {
+export function useRoomSidebarBridge(ready: boolean, clientGeneration: number, showRoom?: () => void) {
   const state = useAtomValue(roomDirectoryAtom),
     account = useAtomValue(roomAccountAtom),
     epoch = useAtomValue(workingAuthLifecycleEpochAtom)
@@ -218,14 +220,31 @@ export function useRoomSidebarBridge(ready: boolean, clientGeneration: number) {
         store.set(readScope, prev => [...prev.keys()].some(id => !ids.has(id)) ? new Map([...prev].filter(([id]) => ids.has(id))) : prev)
         for (const room of rooms) {
           if (!current()) return
-          try { await scanRoomUnread(store,readScope,room,c => window.electronAPI.dshGroupChat.sharedRoomCommand(account,c),
-            () => current() && store.get(roomDirectoryAtom).rooms.some(r => r.id === room.id)) } catch { /* 单群读取失败保留原游标，下次继续。 */ }
+          try {
+            const unread = await scanRoomUnread(store,readScope,room,c => window.electronAPI.dshGroupChat.sharedRoomCommand(account,c),
+              () => current() && store.get(roomDirectoryAtom).rooms.some(r => r.id === room.id))
+            if (!unread || unread.windowFocused || !current() || !store.get(notificationsEnabledAtom)) continue
+            const { id, name } = room
+            sendDesktopNotification('群聊协作', `「${name}」有新的群消息`, true, {
+              playSound: store.get(notificationSoundEnabledAtom),
+              soundType: 'taskComplete', sounds: store.get(notificationSoundsAtom),
+              onNavigate: () => {
+                // 通知可能留在系统通知中心很久，不允许打开已退出的群或跨账号跳转。
+                if (!current() || !showRoom || store.get(roomAccountAtom) !== account) return
+                const directory = store.get(roomDirectoryAtom)
+                if (directory.busy || directory.management || !directory.rooms.some(r => r.id === id)) return
+                void act({kind:'select',id})
+                store.set(revealDshWorkspaceAtom)
+                showRoom()
+              },
+            })
+          } catch { /* 单群读取失败保留原游标，下次继续。 */ }
         }
       } finally { if (current()) timer = setTimeout(() => void refresh(true), 5000) }
     }
     void refresh(false)
     return () => { active = false; clearTimeout(timer) }
-  }, [ready, account, state.loaded, store, readScope, act])
+  }, [ready, account, state.loaded, store, readScope, act, showRoom])
   const [sync, setSync] = useState(0)
   useEffect(() => {
     if (ready) void act({ kind: 'ensure' })

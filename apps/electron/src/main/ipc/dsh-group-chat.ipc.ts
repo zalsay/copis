@@ -61,6 +61,11 @@ export function registerDshGroupChatIpcHandlers(): void {
           !Number.isSafeInteger(seq) || seq < 0) throw new Error('共享群未读参数无效')
     }
     const client = getWorkingApiClient()
+    if (command.action === 'unreadEvents') {
+      const events = await client.sharedRoomCommand(expectedUserId, command, getHttpApiInternalToken())
+      // 原生侧栏和内嵌网页获得焦点时，主渲染页面的 document.hasFocus() 可能仍为 false。
+      return { events, windowFocused: BrowserWindow.getAllWindows().some(win => !win.isDestroyed() && win.isFocused()) }
+    }
     if (command.action === 'uploadAttachment' || command.action === 'downloadAttachment') {
       const fields = command.action === 'uploadAttachment' ? ['action', 'roomId', 'name', 'mimeType', 'bytes'] : ['action', 'roomId', 'attachmentId']
       if (Object.keys(command).some(key => !fields.includes(key))) throw new Error('附件参数无效')

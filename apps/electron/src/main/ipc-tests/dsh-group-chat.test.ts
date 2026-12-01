@@ -19,6 +19,7 @@ afterAll(() => rmSync(fixture, { recursive: true, force: true }))
 
 const h = createIpcHarness()
 let rejectPreparation = false
+let anyWindowFocused = false
 const liveSend = mock((_channel: string, _payload: unknown) => {})
 
 // 执行器生命周期单独在定向测试中验证；此处保留真实绑定管理实现。
@@ -44,7 +45,7 @@ mock.module('electron', () => ({
   ipcMain: h.ipcMain,
   BrowserWindow: {
     getAllWindows: () => [
-      { isDestroyed: () => false, webContents: { send: liveSend } },
+      { isDestroyed: () => false, isFocused: () => anyWindowFocused, webContents: { send: liveSend } },
       { isDestroyed: () => true, webContents: { send: mock(() => {}) } },
     ],
   },
@@ -253,7 +254,13 @@ test('共享群已读仅在主窗口前台提交，后台返回 null 且不影�
   }
   expect(send).not.toHaveBeenCalled()
   await expect(h.invoke(DSH_GROUP_CHAT_IPC_CHANNELS.SHARED_ROOM_COMMAND, {sender: contents, senderFrame: {}}, '7', read)).rejects.toThrow('主窗口顶层')
-  expect(await call({action:'unreadEvents',roomId:'room-1',afterSeq:0})).toEqual({action:'unreadEvents',roomId:'room-1',afterSeq:0})
+  const unread = {action:'unreadEvents',roomId:'room-1',afterSeq:0}
+  ;[focused,visible,minimized] = [false,true,false]
+  expect(await call(unread)).toEqual({events:unread,windowFocused:false})
+  anyWindowFocused = true
+  try {
+    expect(await call(unread)).toEqual({events:unread,windowFocused:true})
+  } finally { anyWindowFocused = false }
   ;[focused,visible,minimized] = [true,true,false]
   expect(await call(read)).toEqual(read)
   expect(send).toHaveBeenCalledWith('7', read, 'internal-fixture')

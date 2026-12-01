@@ -90,6 +90,7 @@ import {
 } from './atoms/professional-mode-atoms'
 import { useGlobalAgentListeners } from './hooks/useGlobalAgentListeners'
 import { useGlobalDshNotifications } from './hooks/useGlobalDshNotifications'
+import { sharedRoomUnreadCountAtom } from './components/dsh-group-chat/shared-room-unread'
 import { tabsAtom, activeTabIdAtom, getPersistableTabState } from './atoms/tab-atoms'
 import { agentToolsAtom } from './atoms/agent-tool-atoms'
 import { feishuBotStatesAtom } from './atoms/feishu-atoms'
@@ -741,11 +742,12 @@ function NotificationsInitializer(): null {
  */
 function DockBadgeInitializer(): null {
   const count = useAtomValue(dockBadgeCountAtom)
+  const unreadRooms = useAtomValue(sharedRoomUnreadCountAtom)
   const notificationsEnabled = useAtomValue(notificationsEnabledAtom)
   const tabs = useAtomValue(tabsAtom)
   const activeTabId = useAtomValue(activeTabIdAtom)
   const setUnviewedCompleted = useSetAtom(unviewedCompletedSessionIdsAtom)
-  const badgeCount = notificationsEnabled ? count : 0
+  const badgeCount = notificationsEnabled ? count + unreadRooms : 0
   const activeAgentSessionId = useMemo(() => {
     const activeTab = activeTabId ? tabs.find((tab) => tab.id === activeTabId) : null
     return activeTab?.type === 'agent' || activeTab?.type === 'preview' || activeTab?.type === 'chrome-desktop'

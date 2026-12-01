@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { Provider, createStore } from 'jotai'
+import { notificationsEnabledAtom, notificationSoundEnabledAtom } from '@/atoms/notifications'
+import { sharedRoomUnreadCountAtom } from './shared-room-unread'
 import { workingAuthStateAtom } from '@/atoms/working-atoms'
 import { DshGroupChatView } from './DshGroupChatView'
 import { parseHTML } from 'linkedom'
@@ -10,8 +12,8 @@ import { roomDirectoryAction, roomDirectoryAtom, useRoomSidebarBridge } from './
 import { SharedRoomSection } from '../../../../dsh-plugins/copis-creation-web/src/SharedRoomSection'
 
 // 连接原生侧栏的目录投影与主窗口状态，不给侧栏暴露群聊 API。
-function RoomsHarness() {
-  const intent = useRoomSidebarBridge(true, 1)
+function RoomsHarness({showRoom}: {showRoom?: () => void}) {
+  const intent = useRoomSidebarBridge(true, 1, showRoom)
   return (
     <>
       <SharedRoomSection active wide directory={intent} open={intent} />
@@ -585,10 +587,23 @@ test('侧栏管理未选中的群：复制用最新分享码；错误角色、�
   } finally { Object.assign(globalThis, { window: old }) }
 })
 
-test('未打开的群有新消息时在群名前亮红点，后台浏览不清除，前台加载并确认后消除', async () => {
+test('未打开的群有新消息时发系统通知和红点，点击回群，前台确认后消除', async () => {
   const {window:w} = parseHTML('<html><body><div id="root"></div></body></html>')
-  const old = {window:globalThis.window, document:globalThis.document, IS_REACT_ACT_ENVIRONMENT:Reflect.get(globalThis,'IS_REACT_ACT_ENVIRONMENT')}
+  const old = {window:globalThis.window, document:globalThis.document, Notification:globalThis.Notification, IS_REACT_ACT_ENVIRONMENT:Reflect.get(globalThis,'IS_REACT_ACT_ENVIRONMENT')}
   Object.assign(globalThis,{window:w,document:w.document,IS_REACT_ACT_ENVIRONMENT:true})
+  const notices: Array<{ title:string; body?:string; onclick?:() => void }> = []
+  class NotificationFixture {
+    onclick?: () => void
+    readonly body?: string
+    constructor(readonly title: string, options?: NotificationOptions) {
+      this.body = options?.body
+      notices.push(this)
+    }
+  }
+  Object.assign(globalThis,{Notification:NotificationFixture})
+  Object.assign(w,{focus:()=>{}})
+  // 模拟焦点落在原生侧栏：主页面没有 DOM 焦点，仍应按主进程的窗口状态判断。
+  Object.defineProperty(w.document,'hasFocus',{value:()=>false,configurable:true})
   Object.defineProperty(w.document,'visibilityState',{value:'visible',configurable:true})
   w.HTMLElement.prototype.checkVisibility = () => true
   w.HTMLElement.prototype.scrollIntoView = () => {}
@@ -601,7 +616,7 @@ test('未打开的群有新消息时在群名前亮红点，后台浏览不清�
       calls.push(c)
       if(c.action === 'list') return [{...A},{...B}]
       if(c.action === 'detail') return {room:c.roomId==='B'?B:A,agents:[],lastReadSeq:c.roomId==='B'?lastRead:0}
-      if(c.action === 'unreadEvents') return [{seq:1,incoming:false},{seq:2,incoming:false},{seq:3,incoming:true}].filter(e=>e.seq>c.afterSeq)
+      if(c.action === 'unreadEvents') return {events:[{seq:1,incoming:false},{seq:2,incoming:false},{seq:3,incoming:true}].filter(e=>e.seq>c.afterSeq),windowFocused:foreground}
       if(c.action === 'events') return []
       if(c.action === 'messages') return c.roomId==='B' ? [{roomId:'B',messageId:'m3',seq:3,senderType:'agent',content:'新的回复',createdAt:'2026-11-27T12:00:00Z'}] : []
       if(c.action === 'readRoom') { if(!foreground) return null; lastRead=c.seq; return {roomId:c.roomId,seq:c.seq} }
@@ -610,16 +625,35 @@ test('未打开的群有新消息时在群名前亮红点，后台浏览不清�
   const el=w.document.getElementById('root')!, root=createRoot(el as unknown as HTMLElement), store=createStore()
   const row=() => el.querySelector<HTMLElement>('[aria-label="B群"]')!
   const dot=() => !!row()?.querySelector('.copis-room-unread-dot')
+  let navigations = 0
+  const showRoom = () => { navigations++ }
   try {
+    store.set(notificationsEnabledAtom,true)
+    store.set(notificationSoundEnabledAtom,false)
     store.set(workingAuthStateAtom,{authenticated:true,backendUrl:'fixture',user:{id:'11'}})
-    await act(async()=>root.render(<Provider store={store}><RoomsHarness /></Provider>))
-    expect(dot()).toBe(false)
+    await act(async()=>root.render(<Provider store={store}><RoomsHarness showRoom={showRoom} /></Provider>))
+    expect(dot()).toBe(false); expect(notices).toHaveLength(0)
     B.nextSeq=4
     await act(async()=>{await new Promise(r=>setTimeout(r,5200))})
     expect(dot()).toBe(true); expect(calls.some(c=>c.action==='readRoom')).toBe(false)
-    await act(async()=>row().click())
+    expect(store.get(sharedRoomUnreadCountAtom)).toBe(1)
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toMatchObject({title:'群聊协作',body:'「B群」有新的群消息'})
+    await act(async()=>notices[0]?.onclick?.())
+    expect(navigations).toBe(1)
     expect(el.textContent).toContain('新的回复'); expect(dot()).toBe(true); expect(lastRead).toBe(0)
     foreground=true; await act(async()=>w.dispatchEvent(new w.Event('focus')))
     expect(lastRead).toBe(3); expect(dot()).toBe(false)
+    expect(store.get(sharedRoomUnreadCountAtom)).toBe(0)
+
+    A.nextSeq=4
+    await act(async()=>{await new Promise(r=>setTimeout(r,5200))})
+    expect(el.querySelector('[aria-label="A群"] .copis-room-unread-dot')).not.toBeNull()
+    expect(notices).toHaveLength(1)
+
+    await act(async()=>store.set(workingAuthStateAtom,null))
+    expect(store.get(sharedRoomUnreadCountAtom)).toBe(0)
+    await act(async()=>notices[0]?.onclick?.())
+    expect(navigations).toBe(1)
   } finally { await act(async()=>root.unmount()); Object.assign(globalThis,old) }
-}, 12000)
+}, 18000)

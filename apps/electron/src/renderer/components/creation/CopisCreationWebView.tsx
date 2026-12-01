@@ -73,7 +73,6 @@ export function CopisCreationWebView(): React.ReactElement {
   const automationFormOpen = useAtomValue(automationFormAtom).open
   const setActiveView = useSetAtom(activeViewAtom)
   const [clientGeneration, setClientGeneration] = useState(0)
-  const roomSidebarIntent = useRoomSidebarBridge(status.running && Boolean(status.url), clientGeneration)
   const [pendingRequestId] = useAtomValue(pendingDshNewSessionsAtom)
   const returnToSession = useAtomValue(dshReturnToSessionAtom)
   const acknowledgeNewSession = useSetAtom(acknowledgeDshNewSessionAtom)
@@ -89,6 +88,12 @@ export function CopisCreationWebView(): React.ReactElement {
   const [installProgressText, setInstallProgressText] = useState<string | null>(null)
   const [installPercentage, setInstallPercentage] = useState(0)
   const [creationSubView, setCreationSubView] = useState<CreationSubView>(null)
+  const showRoom = useCallback(() => {
+    setCreationSubView('group-chat')
+    void window.electronAPI?.dshCordis?.dispatchToClient?.({ type: 'COPIS_SUBVIEW_CHANGE', subview: 'group-chat' })
+      .catch(error => console.warn('[群聊通知] 同步侧栏失败', error))
+  }, [])
+  const roomSidebarIntent = useRoomSidebarBridge(status.running && Boolean(status.url), clientGeneration, showRoom)
   const externalRoomDialog = !!useAtomValue(roomDirectoryAtom).management && creationSubView !== 'group-chat'
   const [dshSidebarWidth, setDshSidebarWidth] = useState(280)
 
@@ -182,7 +187,10 @@ export function CopisCreationWebView(): React.ReactElement {
         setCreationSubView(null)
         setActiveView('conversations')
       } else if (e.type === 'COPIS_NAVIGATE') {
-        if (e.view === 'group-chat' && !roomSidebarIntent(e.tab)) return
+        if (e.view === 'group-chat') {
+          if (roomSidebarIntent(e.tab)) showRoom()
+          return
+        }
         if (e.view === 'conversations' && e.tab === 'dsh-client-ready') {
           setClientGeneration((n) => n + 1)
         } else if (e.view === 'conversations' && e.tab?.startsWith('dsh-session-accepted:')) {
@@ -268,7 +276,7 @@ export function CopisCreationWebView(): React.ReactElement {
       unsubIpc?.()
       window.removeEventListener('message', onMsg)
     }
-  }, [roomSidebarIntent, setAppModeAndRuntime, setActiveView, acknowledgeNewSession, setPlanningTab, setWorkingSettingsOpen, status.url, workingSettingsOpen, activeWebTabId])
+  }, [roomSidebarIntent, showRoom, setAppModeAndRuntime, setActiveView, acknowledgeNewSession, setPlanningTab, setWorkingSettingsOpen, status.url, workingSettingsOpen, activeWebTabId])
 
   // 创造模式下如果从全局快捷键触发了 searchDialogOpen，转发给 DSH 客户端打开原生搜索浮层并重置
   useEffect(() => {
