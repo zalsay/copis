@@ -28,34 +28,30 @@ function status(state: BrowserWorkflowStatus['state'], run = false): BrowserWork
   }
 }
 
-describe('网页工具栏 Browser Workflow 状态', () => {
-  test('Given 已绑定页签被激活 When 恢复网页 Agent 会话 Then 不自动展开面板，显式打开逻辑保持不变', () => {
-    const restoreStart = webBrowserSurfaceSource.indexOf('getSessionIdForTab(activeTabId)')
-    const restoreEnd = webBrowserSurfaceSource.indexOf('React.useEffect', restoreStart)
-    const restoreEffect = webBrowserSurfaceSource.slice(restoreStart, restoreEnd)
-    const explicitOpenStart = webBrowserSurfaceSource.indexOf('const handleOpenBrowserAgent')
-    const explicitOpenEnd = webBrowserSurfaceSource.indexOf('const handleStartNewBrowserAgentSession', explicitOpenStart)
-    const explicitOpenHandler = webBrowserSurfaceSource.slice(explicitOpenStart, explicitOpenEnd)
-
-    expect(restoreEffect).toContain('setBrowserAgentSessionId(sessionId)')
-    expect(restoreEffect).not.toContain('setBrowserAgentPanelOpen(true)')
-    expect(explicitOpenHandler).toContain('setBrowserAgentPanelOpen(true)')
+describe('网页工具栏接入与旧 Browser Workflow 策略', () => {
+  test('网页工具栏的 Copis 图标只接 DSH 草稿与原生面板，不调用旧网页 Agent', () => {
+    expect(webBrowserSurfaceSource).toContain('webTabs.readConversationContext(target)')
+    expect(webBrowserSurfaceSource).toContain('store.set(requestDshNewSessionAtom, createBrowserDshDraft(page), target)')
+    expect(webBrowserSurfaceSource).toContain('<BrowserDshChatPane')
+    expect(webBrowserSurfaceSource).not.toContain('window.electronAPI.browserWorkflow')
+    expect(webBrowserSurfaceSource).not.toContain('createAgentSession')
+    expect(webBrowserSurfaceSource).not.toContain('<BrowserAgentPanel')
   })
 
-  test('Given 当前没有录制 When 点击 Copis 按钮 Then 只打开 AI浏览器抽屉', () => {
+  test('Given 当前没有录制 When 计算旧 Workflow 工具栏操作 Then 只打开 AI浏览器抽屉', () => {
     expect(getBrowserWorkflowToolbarAction(status('idle'))).toBe('open-agent')
     expect(getBrowserWorkflowToolbarAction(status('error'))).toBe('open-agent')
   })
 
-  test('Given 当前正在录制 When 点击 Copis 按钮 Then 应停止录制', () => {
+  test('Given 当前正在录制 When 计算旧 Workflow 工具栏操作 Then 应停止录制', () => {
     expect(getBrowserWorkflowToolbarAction(status('recording'))).toBe('stop-recording')
   })
 
-  test('Given 录制期间 CDP 断开且没有运行中的 Workflow When 点击 Copis 按钮 Then 仍应停止录制', () => {
+  test('Given 录制期间 CDP 断开且没有运行中的 Workflow When 计算旧 Workflow 工具栏操作 Then 仍应停止录制', () => {
     expect(getBrowserWorkflowToolbarAction(status('paused_cdp_detached'))).toBe('stop-recording')
   })
 
-  test('Given Workflow 正在总结或运行 When 点击 Copis 按钮 Then 只打开 Agent 面板', () => {
+  test('Given Workflow 正在总结或运行 When 计算旧 Workflow 工具栏操作 Then 只打开 Agent 面板', () => {
     expect(getBrowserWorkflowToolbarAction(status('awaiting_summary'))).toBe('open-agent')
     expect(getBrowserWorkflowToolbarAction(status('running', true))).toBe('open-agent')
   })

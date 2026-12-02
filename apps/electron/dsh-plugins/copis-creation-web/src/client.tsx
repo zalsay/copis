@@ -1,4 +1,4 @@
-import { DEFAULT_DSH_PINNED_MENU_IDS, isDshExpandedSidebarWidth } from '@copis/shared/types/dsh'
+import { DEFAULT_DSH_PINNED_MENU_IDS, DSH_WEB_PAGE_DRAFT_LIMIT, isDshExpandedSidebarWidth } from '@copis/shared/types/dsh'
 import {
   BookOpen,
   Brain,
@@ -80,7 +80,13 @@ interface CordisContext extends MediaPreviewContext {
     ): unknown
   }
   layout?: LayoutController
-  sessions?: SessionsService
+  sessions?: SessionsService & {
+    create(): Promise<string>
+    using<T>(id: string, options: { source: 'copisBrowserDraft' }, run: (ref: { binding: unknown }) => T): Promise<T>
+  }
+  conversation?: {
+    input: { requestDraftInitialization(binding: unknown, options: { prompt: string; whenDraftExists: 'keep' }): 'applied' | 'blocked' | 'preserved' }
+  }
   workspaces?: WorkspacesService
 }
 
@@ -126,6 +132,7 @@ declare global {
       navigate?: (view: string, tab?: string) => void
       openSearch?: () => void
       openSettings?: () => void
+      bindBrowserTool?: (requestId: string, sessionId: string) => Promise<boolean>
       getPinnedMenuItems?: () => Promise<string[]>
       setPinnedMenuItems?: (ids: string[]) => Promise<void>
       listDirectory?: (dirPath?: string, cwd?: string) => Promise<DirectoryEntry[]>
@@ -553,6 +560,14 @@ const CREATION_UI_CSS = `
   [class*="uV2eYG_placeholder"] {
     color: #64748b !important;
     font-size: 13.5px !important;
+  }
+
+  /* 同一个原生视图也用于 DSH 首页；仅在网页右侧的浅色分栏提高输入区对比度。 */
+  html[data-copis-browser-pane] body:not([data-ds-dark-theme]) .uV2eYG_input {
+    color: var(--dsw-alias-label-primary, #1f2937) !important;
+  }
+  html[data-copis-browser-pane] body:not([data-ds-dark-theme]) .uV2eYG_placeholder {
+    color: var(--dsw-alias-label-secondary, #475569) !important;
   }
 
   [class*="uV2eYG_add"] {
@@ -1702,27 +1717,64 @@ export function CopisSearchModal(props: {
 /** 全局根层仅托管搜索；详情侧栏交由 DSH 官方组件管理。 */
 export function CopisShellOverlayManager(props: { ctx: CordisContext }): ReactElement | null {
   const [searchOpen, setSearchOpen] = useState(false)
+  const { ctx } = props
 
   // 监听搜索浮层唤起事件与 Cmd+K / Ctrl+K 快捷键
   useEffect(() => {
     const handleOpenSearch = () => setSearchOpen(true)
+    const key = 'copis.dsh.lastNewSessionRequest'
+    let draftInFlight: string | undefined
+    let disposed = false
+    const report = (id: string, accepted: boolean) => {
+      if (!disposed) window.copisBridge?.navigate?.('conversations', `dsh-session-${accepted ? 'accepted' : 'failed'}:${id}`)
+    }
+    const openDraft = async (id: string, draft: string, bindBrowserTool: boolean) => {
+      try {
+        const { sessions, conversation } = ctx
+        if (!sessions || !conversation) throw new Error('DSH 会话或输入服务未就绪')
+        const sessionId = await sessions.create()
+        if (disposed) return
+        await sessions.using(sessionId, { source: 'copisBrowserDraft' }, ({ binding }) => {
+          if (disposed) return
+          const result = conversation.input.requestDraftInitialization(binding, { prompt: draft, whenDraftExists: 'keep' })
+          if (result !== 'applied') throw new Error('DSH 无法初始化网页草稿')
+          ctx.uiWorkspace.openSession(sessionId)
+          window.sessionStorage.setItem(key, id)
+        })
+        if (bindBrowserTool && !disposed) {
+          await window.copisBridge?.bindBrowserTool?.(id, sessionId).catch(() => false)
+        }
+        report(id, true)
+      } catch {
+        report(id, false)
+      } finally {
+        draftInFlight = undefined
+      }
+    }
+    const handleNewSession = (event: MessageEvent) => {
+      if (event.source && event.source !== window) return
+      if (event.data?.type !== 'COPIS_DSH_NEW_SESSION') return
+      const { requestId: id, draft } = event.data
+      if (typeof id !== 'string' || !id || id.length > 128) return
+      // 宿主串行派发；重载后仍可确认最近一次成功接收的请求。
+      if (window.sessionStorage.getItem(key) === id) return report(id, true)
+      if (draftInFlight) return
+      if (draft !== undefined) {
+        if (typeof draft !== 'string' || !draft.trim() || draft.length > DSH_WEB_PAGE_DRAFT_LIMIT) return report(id, false)
+        draftInFlight = id
+        void openDraft(id, draft, event.data.bindBrowserTool === true)
+        return
+      }
+      setSearchOpen(false)
+      ctx.uiWorkspace.startSession()
+      window.sessionStorage.setItem(key, id)
+      report(id, true)
+    }
     const handleMessage = (event: MessageEvent) => {
       if (event.source && event.source !== window) return
       const type = event.data?.type
-      if (type === 'COPIS_DSH_NEW_SESSION') {
-        const id = event.data.requestId
-        if (typeof id !== 'string' || !id || id.length > 128) return
-        // 宿主串行派发；同一原生网页重载后也只需记住最后一条已接收的命令。
-        const key = 'copis.dsh.lastNewSessionRequest'
-        if (window.sessionStorage.getItem(key) !== id) {
-          setSearchOpen(false)
-          props.ctx.uiWorkspace.startSession()
-          window.sessionStorage.setItem(key, id)
-        }
-        window.copisBridge?.navigate?.('conversations', `dsh-session-accepted:${id}`)
-      } else if (type === 'COPIS_OPEN_SEARCH_MODAL' || type === 'COPIS_OPEN_SEARCH') {
-        setSearchOpen(true)
-      }
+      if (type === 'COPIS_DSH_NEW_SESSION') handleNewSession(event)
+      else if (type === 'COPIS_OPEN_SEARCH_MODAL' || type === 'COPIS_OPEN_SEARCH') setSearchOpen(true)
     }
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -1737,18 +1789,19 @@ export function CopisShellOverlayManager(props: { ctx: CordisContext }): ReactEl
     window.copisBridge?.navigate?.('conversations', 'dsh-client-ready')
 
     return () => {
+      disposed = true
       window.removeEventListener('COPIS_OPEN_SEARCH_MODAL', handleOpenSearch)
       window.removeEventListener('message', handleMessage)
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [props.ctx.uiWorkspace])
+  }, [ctx])
 
   return searchOpen ? (
     <CopisSearchModal open onClose={() => setSearchOpen(false)} ctx={props.ctx} />
   ) : null
 }
 
-export const inject = ['slots', 'layout', 'sessions', 'workspaces', 'documentPreviews', 'remote.session', 'sidebarRight', 'uiWorkspace']
+export const inject = ['slots', 'layout', 'sessions', 'workspaces', 'documentPreviews', 'remote.session', 'sidebarRight', 'uiWorkspace', 'conversation']
 
 export function apply(ctx: CordisContext): void {
   cachedCordisContext = ctx

@@ -25,6 +25,7 @@ export interface DshViewBounds {
   width: number
   height: number
   visible: boolean
+  browserPane?: boolean
 }
 
 export type DshClientEvent =
@@ -73,6 +74,7 @@ export const DSH_CORDIS_IPC_CHANNELS = {
   DISPATCH_EVENT_TO_CLIENT: 'dsh-cordis:dispatch-to-client',
   READ_FILE: 'dsh-cordis:read-file',
   PREPARE_MEDIA_PREVIEW: 'dsh-cordis:prepare-media-preview',
+  BIND_BROWSER_TOOL: 'dsh-cordis:bind-browser-tool',
   RELEASE_MEDIA_PREVIEW: 'dsh-cordis:release-media-preview',
   SHOW_ITEM_IN_FOLDER: 'dsh-cordis:show-item-in-folder',
   LIST_DIRECTORY: 'dsh-cordis:list-directory',
@@ -99,3 +101,6 @@ export interface DshRoomSidebarSnapshot {
   status: 'loading' | 'ready' | 'error' | 'signed-out'
   busy: boolean
 }
+
+/** 网页对话草稿（含上下文前缀）的最大字符数。 */
+export const DSH_WEB_PAGE_DRAFT_LIMIT = 16_000

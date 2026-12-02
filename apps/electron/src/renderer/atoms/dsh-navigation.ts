@@ -1,7 +1,11 @@
 import { atom } from 'jotai'
+import type { NavigateWebTabInput } from '@copis/shared'
 import { activeWebTabIdAtom } from './web-tabs'
 import { activeViewAtom } from './active-view'
 import { workingSettingsOpenAtom } from './working-atoms'
+
+/** DSH 原生视图的临时分栏挂载点，视图本身仍由创造模式统一管理。 */
+export const browserDshPaneHostAtom = atom<HTMLDivElement | null>(null)
 
 export const dshReturnToSessionAtom = atom(0)
 /** 宿主从网页或设置返回时，同时收起原生网页，避免后续快照重新激活它。 */
@@ -18,11 +22,15 @@ export const showDshConversationAtom = atom(null, (_get, set) => {
   set(dshReturnToSessionAtom, (n) => n + 1)
 })
 /** IPC 投递并不表示插件已经接收；只在收到队首请求的回执后出队。 */
-export const pendingDshNewSessionsAtom = atom<string[]>([])
-export const requestDshNewSessionAtom = atom(null, (_get, set) => {
+export const pendingDshNewSessionsAtom = atom<Array<{ id: string; draft?: string; browserTarget?: NavigateWebTabInput }>>([])
+export const requestDshNewSessionAtom = atom(null, (_get, set, draft?: string, browserTarget?: NavigateWebTabInput) => {
   const id = crypto.randomUUID()
-  set(pendingDshNewSessionsAtom, (queue) => [...queue, id])
+  set(pendingDshNewSessionsAtom, (queue) => [...queue, { id, draft, browserTarget }])
+})
+export const cancelBrowserDshNewSessionsAtom = atom(null, (get, set) => {
+  const queue = get(pendingDshNewSessionsAtom)
+  if (queue.some(request => request.browserTarget)) set(pendingDshNewSessionsAtom, queue.filter(request => !request.browserTarget))
 })
 export const acknowledgeDshNewSessionAtom = atom(null, (_get, set, id: string) => {
-  set(pendingDshNewSessionsAtom, (queue) => queue[0] === id ? queue.slice(1) : queue)
+  set(pendingDshNewSessionsAtom, (queue) => queue[0]?.id === id ? queue.slice(1) : queue)
 })

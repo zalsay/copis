@@ -79,6 +79,12 @@ class FakeWebContents extends EventEmitter {
     return this.url
   }
 
+  readPageText = mock(async () => '可见正文')
+
+  isLoadingMainFrame(): boolean { return false }
+
+  executeJavaScriptInIsolatedWorld(): Promise<string> { return this.readPageText() }
+
   getTitle(): string {
     return this.title
   }
@@ -193,6 +199,7 @@ const {
   listWebTabs,
   promoteWorkflowWebTab,
   reorderWebTab,
+  readActiveWebPageConversationContext,
   resolveWebTabFaviconDataUrl,
   resolveWebTabFaviconUrl,
   reloadWebTab,
@@ -858,3 +865,24 @@ describe('网页页签 CDP 会话路由与按需 Lease 生命周期', () => {
   })
 })
 
+
+
+test('网页对话只读取当前普通页签，移除地址凭据并拒绝读取期间导航的结果', async () => {
+  setupHost()
+  const url = 'https://example.test/article?token=secret#private'
+  const id = (await createWebTab({ url })).activeTabId!
+  const contents = createdViews.at(-1)!.webContents
+  contents.title = '文章标题'
+  expect(await readActiveWebPageConversationContext({ tabId: id, url })).toEqual({
+    title: '文章标题', url: 'https://example.test/article', text: '可见正文',
+  })
+  contents.readPageText.mockImplementationOnce(async () => {
+    contents.emit('did-start-navigation', { isMainFrame: true })
+    return '过期内容'
+  })
+  await expect(readActiveWebPageConversationContext({ tabId: id, url })).rejects.toThrow('网页已切换')
+  const privateId = (await createWebTab({ url, incognito: true })).activeTabId!
+  await expect(readActiveWebPageConversationContext({ tabId: id, url })).rejects.toThrow('普通网页页签')
+  await expect(readActiveWebPageConversationContext({ tabId: privateId, url })).rejects.toThrow('普通网页页签')
+  expect(createdViews.at(-1)!.webContents.readPageText).not.toHaveBeenCalled()
+})

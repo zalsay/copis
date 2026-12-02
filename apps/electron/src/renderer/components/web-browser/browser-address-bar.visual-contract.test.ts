@@ -5,6 +5,13 @@ import { describe, expect, test } from 'bun:test'
 const surfaceSource = readFileSync(join(import.meta.dir, 'WebBrowserSurface.tsx'), 'utf8')
 
 describe('浏览器地址栏视觉契约', () => {
+  test('浅色网页对话采用深色品牌标志和前景提示，深色保留原样', () => {
+    const paneSource = readFileSync(join(import.meta.dir, 'BrowserDshChatPane.tsx'), 'utf8')
+    expect(surfaceSource).toMatch(/src=\{CopisAgentLightLogo\}[^>]*dark:hidden/)
+    expect(surfaceSource).toMatch(/src=\{CopisAgentLogo\}[^>]*hidden[^>]*dark:block/)
+    expect(paneSource).toContain('text-foreground dark:text-muted-foreground')
+  })
+
   test('Given 地址栏包含无痕按钮 When 渲染按钮容器 Then 右侧内边距为 0', () => {
     expect(surfaceSource).toContain('pl-3 pr-0')
     expect(surfaceSource).not.toContain('px-3 shadow-xs focus-within:border-primary/50')
@@ -70,7 +77,7 @@ describe('浏览器地址栏视觉契约', () => {
     const addressFormStartIndex = surfaceSource.indexOf('<form className="ml-1 flex min-w-0 flex-1 items-center"')
     const addressFormEndIndex = surfaceSource.indexOf('</form>', addressFormStartIndex)
     const copisLogoIndex = surfaceSource.indexOf('src={CopisAgentLogo}')
-    const copisToolbarEndIndex = surfaceSource.indexOf(') : null}', copisLogoIndex)
+    const copisToolbarEndIndex = surfaceSource.indexOf('</BrowserToolbarButton>', copisLogoIndex)
     const syncButtonIndex = surfaceSource.indexOf('<WebSyncStatusButton />')
     const liveTranslateIndex = surfaceSource.indexOf('label={liveTranslateActive')
     const syncInstances = surfaceSource.match(/<WebSyncStatusButton\s*\/>/g) ?? []

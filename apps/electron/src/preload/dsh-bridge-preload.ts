@@ -225,6 +225,8 @@ const copisBridge = {
       })
     }
   },
+  bindBrowserTool: (requestId: string, sessionId: string): Promise<boolean> =>
+    ipcRenderer.invoke(DSH_CORDIS_IPC_CHANNELS.BIND_BROWSER_TOOL, requestId, sessionId),
   prepareMediaPreview: (path: string): Promise<DshMediaPreviewResult> =>
     ipcRenderer.invoke(DSH_CORDIS_IPC_CHANNELS.PREPARE_MEDIA_PREVIEW, path),
   releaseMediaPreview: (url: string): Promise<boolean> =>
@@ -311,12 +313,16 @@ ipcRenderer.on(DSH_CORDIS_IPC_CHANNELS.DISPATCH_EVENT_TO_CLIENT, (_event, payloa
     const p = payload as {
       type?: string
       isDark?: boolean
+      browserPane?: boolean
       agentThemeColor?: string
       creationThemeColor?: string
       subview?: string | null
       view?: string
     }
     if (p.type === 'COPIS_THEME_CHANGED') {
+      if (typeof p.browserPane === 'boolean') {
+        document.documentElement?.toggleAttribute('data-copis-browser-pane', p.browserPane)
+      }
       applyDshTheme(Boolean(p.isDark))
       const nextAgentColor = p.agentThemeColor !== undefined ? (p.agentThemeColor || undefined) : currentCustomAgentColor
       const nextCreationColor = p.creationThemeColor !== undefined ? (p.creationThemeColor || undefined) : currentCustomCreationColor

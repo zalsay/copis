@@ -9,6 +9,8 @@
  */
 
 import { type ChildProcess, execSync, spawn } from 'node:child_process'
+import { resolveCopisHttpApiPort } from '@copis/shared/config'
+import { dshBrowserToolBridge } from './dsh-browser-tool-runtime'
 import { createHash, createHmac } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createServer as createNetServer } from 'node:net'
@@ -837,6 +839,9 @@ async function doStartDshCordisServer(options: {
       ...process.env,
       ...modelEnv,
       DSH_HOME: dshHomeDir,
+      COPIS_DSH_BROWSER_TOOL_TOKEN: dshBrowserToolBridge.startHost(),
+      COPIS_DSH_BROWSER_TOOL_PORT: String(resolveCopisHttpApiPort({ configuredPort: process.env.COPIS_HTTP_API_PORT, isPackaged: require('electron').app?.isPackaged === true })),
+      COPIS_DSH_BROWSER_TOOL_RUNTIME: join(dshCmd, '..', '..', 'runtime'),
       ...(dshNode ? { COPIS_DSH_NODE: dshNode } : {}),
     }
 
@@ -854,6 +859,7 @@ async function doStartDshCordisServer(options: {
         windowsVerbatimArguments: spawnSpec.windowsVerbatimArguments,
       })
     } catch (error) {
+      dshBrowserToolBridge.stopHost()
       state.status = {
         running: false,
         error: error instanceof Error ? error.message : String(error),
@@ -947,6 +953,7 @@ async function doStartDshCordisServer(options: {
         return
       }
       state.process = null
+      dshBrowserToolBridge.stopHost()
       state.status = {
         running: false,
         error: err.message,
@@ -969,6 +976,7 @@ async function doStartDshCordisServer(options: {
         return
       }
       state.process = null
+      dshBrowserToolBridge.stopHost()
       let errorMessage: string | undefined
       if (code !== null && code !== 0) {
         if (lastStderr.includes('EADDRINUSE')) {
@@ -1023,6 +1031,7 @@ export async function stopDshCordisServerAndWait(): Promise<DshCordisStatus> {
  * 停止 DSH Cordis Web 服务
  */
 export function stopDshCordisServer(): DshCordisStatus {
+  dshBrowserToolBridge.stopHost()
   startingPromise = null
   if (state.process) {
     try {

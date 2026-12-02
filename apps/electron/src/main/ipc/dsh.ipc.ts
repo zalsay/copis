@@ -4,6 +4,8 @@ import type { DshViewBounds, DshClientEvent } from '@copis/shared'
 import { getDshCordisStatus, reloadDshCordisPlugins, setDshStatusChangeBroadcaster, startDshCordisServer, stopDshCordisServerAndWait } from '../lib/dsh-cordis-service'
 import { ensureDshView, updateDshViewBounds, dispatchToDshClient, isDshViewSender } from '../lib/dsh-view-manager'
 
+import { dshBrowserToolBridge } from '../lib/dsh-browser-tool-runtime'
+
 const mediaOwners = new WeakSet<Electron.WebContents>()
 
 function isDshMainFrame(event: Electron.IpcMainEvent | IpcMainInvokeEvent): boolean {
@@ -50,7 +52,12 @@ export function registerDshIpcHandlers(): void {
 
   ipcMain.handle(
     DSH_CORDIS_IPC_CHANNELS.UPDATE_VIEW_BOUNDS,
-    (_event, bounds: DshViewBounds, url?: string) => {
+    async (event, bounds: DshViewBounds, url?: string) => {
+      const { getMainWindow } = await import('../index')
+      const main = getMainWindow()
+      if (main && !main.isDestroyed() && main.webContents === event.sender && event.senderFrame === event.sender.mainFrame) {
+        dshBrowserToolBridge.setPaneVisible(bounds?.browserPane === true && bounds.visible === true && bounds.width > 0 && bounds.height > 0)
+      }
       if (url) {
         ensureDshView(url)
       }
@@ -62,10 +69,17 @@ export function registerDshIpcHandlers(): void {
   ipcMain.handle(
     DSH_CORDIS_IPC_CHANNELS.DISPATCH_EVENT_TO_CLIENT,
     async (event, payload: unknown) => {
-      if (payload && typeof payload === 'object' && 'type' in payload && payload.type === 'COPIS_SHARED_ROOM_SIDEBAR') {
+      if (payload && typeof payload === 'object' && 'type' in payload && (payload.type === 'COPIS_SHARED_ROOM_SIDEBAR'
+        || (payload.type === 'COPIS_DSH_NEW_SESSION' && 'draft' in payload))) {
         const { getMainWindow } = await import('../index')
         const main = getMainWindow(), url = getDshCordisStatus().url
         if (!url || !main || main.isDestroyed() || main.webContents !== event.sender || event.senderFrame !== event.sender.mainFrame) return false
+        if (payload.type === 'COPIS_DSH_NEW_SESSION' && 'browserTarget' in payload) {
+          const { browserTarget, ...clientPayload } = payload
+          const bindBrowserTool = dshBrowserToolBridge.stage('requestId' in payload ? payload.requestId : undefined, browserTarget)
+          // 原始 URL（包括查询参数）只在主进程用于校验，不发送给 DSH。
+          return dispatchToDshClient({ ...clientPayload, bindBrowserTool }, url)
+        }
         return dispatchToDshClient(payload, url)
       }
       dispatchToDshClient(payload)
@@ -80,6 +94,10 @@ export function registerDshIpcHandlers(): void {
       return readDshFile(filePath, cwd)
     }
   )
+
+  ipcMain.handle(DSH_CORDIS_IPC_CHANNELS.BIND_BROWSER_TOOL, (event, requestId: unknown, sessionId: unknown) => {
+    return isDshMainFrame(event) && dshBrowserToolBridge.bind(requestId, sessionId)
+  })
 
   ipcMain.handle(DSH_CORDIS_IPC_CHANNELS.PREPARE_MEDIA_PREVIEW, async (event, path: string) => {
     requireDshMediaSender(event)

@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
+import { collectVisibleWebPageText } from '../../../src/main/lib/web-page-conversation-context'
 
 test.skipIf(process.platform === 'linux' && !process.env.DISPLAY)(
   'Given 真实插件与隔离 preload When 点击 DSH 更多 Then 原生点击和弹层均不被接管且显式 Copis 入口保留',
@@ -16,6 +17,7 @@ test.skipIf(process.platform === 'linux' && !process.env.DISPLAY)(
       if (!renderer.success || !preload.success) throw new Error('原生更多回归入口构建失败')
       await writeFile(join(dir, 'preload.cjs'), await preload.outputs[0].text())
       await writeFile(join(dir, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"></head><body><aside id="root" class="hHd-Xa_root" style="width:280px;height:800px"></aside><script src="native-more.js"></script></body></html>')
+      await writeFile(join(dir, 'page.html'), '<main><h1>标题</h1><p>可见正文</p><div hidden>隐藏文本</div><div style="display:none">CSS 隐藏</div><form><textarea>表单值</textarea></form><div contenteditable>草稿私密文字</div><iframe srcdoc="子页内容"></iframe></main>')
       await writeFile(join(dir, 'main.cjs'), `
         const {app,BrowserWindow,ipcMain}=require('electron');
         const {writeFileSync}=require('node:fs');
@@ -72,6 +74,28 @@ test.skipIf(process.platform === 'linux' && !process.env.DISPLAY)(
               await window.copisBridge.setPinnedMenuItems([]);
               return {initial,pinned,cleared:await window.copisBridge.getPinnedMenuItems()};
             })()\`);
+            await read(() => {
+              const composer = document.createElement('div');
+              composer.id = 'browser-composer-theme';
+              composer.style.setProperty('--dsw-alias-label-primary', '#20262d');
+              composer.style.setProperty('--dsw-alias-label-secondary', '#3e4b58');
+              composer.innerHTML = '<div class="uV2eYG_input">网页草稿</div><div class="uV2eYG_placeholder">请输入问题</div>';
+              document.body.append(composer);
+            });
+            const readComposer = () => read(() => Array.from(document.querySelectorAll('#browser-composer-theme > div'), el => getComputedStyle(el).color));
+            const composerPaint = { workspace: await readComposer() };
+            for (const [name, isDark, creationThemeColor, browserPane] of [['recolored', false, '#a03c20', true], ['dark', true, '#a03c20', true], ['lightAgain', false, '#a03c20', true], ['reset', false, '', false]]) {
+              await read(() => {
+                window.bubbleThemeApplied = new Promise(resolve => window.addEventListener('message', function listener(event) {
+                  if (event.data?.type !== 'COPIS_THEME_CHANGED') return;
+                  window.removeEventListener('message', listener);
+                  resolve(true);
+                }));
+              });
+              win.webContents.send('dsh-cordis:dispatch-to-client', { type: 'COPIS_THEME_CHANGED', isDark, creationThemeColor, browserPane });
+              await read(() => window.bubbleThemeApplied);
+              composerPaint[name] = await readComposer();
+            }
             const waitForTag = tag => new Promise(resolve => {
               const listener = (_, e) => { if (e.tab === tag) { ipcMain.off('dsh-cordis:client-event', listener); resolve(); } };
               ipcMain.on('dsh-cordis:client-event', listener);
@@ -82,7 +106,11 @@ test.skipIf(process.platform === 'linux' && !process.env.DISPLAY)(
             send('cold'); await mount(); await deliver('cold');
             await win.loadFile(join(__dirname,'index.html')); await mount(); await deliver('cold'); await deliver('next');
             const starts = await win.webContents.executeJavaScript('Number(sessionStorage.fixtureStarts)');
-            writeFileSync(join(__dirname,'result.json'),JSON.stringify({cases,subviewSidebar,pinSettings,events,starts,rowPaint}));
+            const webpage = new BrowserWindow({show:false,webPreferences:{sandbox:true}});
+            await webpage.loadFile(join(__dirname, 'page.html'));
+            const pageText = await webpage.webContents.executeJavaScriptInIsolatedWorld(1001, [{code:${JSON.stringify(`(${collectVisibleWebPageText.toString()})(12000)`)}}]);
+            webpage.destroy();
+            writeFileSync(join(__dirname,'result.json'),JSON.stringify({cases,subviewSidebar,pinSettings,events,starts,rowPaint,pageText,composerPaint}));
             win.destroy();app.exit(0);
           } catch(error) { console.error(String(error));win.destroy();app.exit(1); }
         });
@@ -94,7 +122,15 @@ test.skipIf(process.platform === 'linux' && !process.env.DISPLAY)(
       const stdout = new Response(child.stdout).text(), stderr = new Response(child.stderr).text()
       const exit = await Promise.race([child.exited, new Promise<never>((_, reject) => { timer = setTimeout(() => { child!.kill(); reject(new Error('原生更多测试超时')) }, 30000) })])
       if (exit !== 0) throw new Error(`原生更多测试退出 ${exit}\n${await stdout}\n${await stderr}`)
-      const { cases, subviewSidebar, pinSettings, events, starts, rowPaint } = JSON.parse(await readFile(join(dir, 'result.json'), 'utf8'))
+      const { cases, subviewSidebar, pinSettings, events, starts, rowPaint, pageText, composerPaint } = JSON.parse(await readFile(join(dir, 'result.json'), 'utf8'))
+      expect(pageText, '隔离网页正文不包含表单、可编辑区、隐藏文字或 iframe').toBe('标题\n可见正文')
+      expect(composerPaint, '只有浅色网页分栏加深输入提示和草稿文字，深色和离开分栏恢复原样').toEqual({
+        workspace: ['rgb(241, 245, 249)', 'rgb(100, 116, 139)'],
+        recolored: ['rgb(32, 38, 45)', 'rgb(62, 75, 88)'],
+        dark: ['rgb(241, 245, 249)', 'rgb(100, 116, 139)'],
+        lightAgain: ['rgb(32, 38, 45)', 'rgb(62, 75, 88)'],
+        reset: ['rgb(241, 245, 249)', 'rgb(100, 116, 139)'],
+      })
       expect(subviewSidebar).toEqual({
         sidebarWidth: 280, leftInset: 8, rightInset: 8,
         returnLabel: '"返回会话"', maskLabel: 'none', shortcut: '"Esc"',

@@ -20,6 +20,7 @@ import { getWebPasswordService } from './web-password-service'
 import { normalizeOrigin } from './web-password-database'
 import { httpApiPortArgument, httpApiWebTokenArgument } from './http-api-web-token'
 import { moveWebTab } from './web-tab-order'
+import { collectVisibleWebPageText, conversationPageUrl } from './web-page-conversation-context'
 import { createWebTabWindowOpenHandler, installNativeWebPopupWindow } from './web-tab-native-popup'
 import { createWebTabJavascriptDialogBridge } from './web-tab-javascript-dialog'
 import type { WebTabJavascriptDialogBridge } from './web-tab-javascript-dialog'
@@ -38,6 +39,7 @@ import type {
   ResizeWebBookmarksWindowInput,
   UpdateWebTabBoundsInput,
   WebTabBounds,
+  WebPageConversationContext,
   WebTabState,
   WebTabsSnapshot,
 } from '@copis/shared'
@@ -1360,6 +1362,30 @@ export function closeWebTab(tabId: string): WebTabsSnapshot {
   emitSnapshot()
   emitWebTabLifecycle({ type: 'closed', tabId, snapshot: getSnapshot() })
   return getSnapshot()
+}
+
+/** 只读活动普通页签；正文读取期间导航、关闭或切页时丢弃结果。 */
+export async function readActiveWebPageConversationContext(target: NavigateWebTabInput, options: { allowEmpty?: boolean } = {}): Promise<WebPageConversationContext> {
+  const record = target && target.tabId === activeTabId ? records.get(target.tabId) : undefined
+  if (!record || record.workflowOwned || record.isIncognito) throw new Error('请选择一个普通网页页签')
+  const contents = record.view.webContents
+  const isCurrent = () => activeTabId === target.tabId && records.get(target.tabId) === record
+    && !contents.isDestroyed() && !contents.isLoadingMainFrame() && contents.getURL() === target.url
+  if (!isCurrent()) throw new Error('网页已切换或仍在加载，请重试')
+  const url = conversationPageUrl(target.url)
+  let navigated = false
+  const onNavigation = (event: { isMainFrame: boolean }) => { if (event.isMainFrame) navigated = true }
+  contents.on('did-start-navigation', onNavigation)
+  try {
+    const title = contents.getTitle().slice(0, 300)
+    // 独立世界执行固定只读脚本；不使用网页自定义 JS，也不读取表单值。
+    const text: unknown = await contents.executeJavaScriptInIsolatedWorld(1001, [{ code: `(${collectVisibleWebPageText.toString()})(12000)` }])
+    if (navigated || !isCurrent()) throw new Error('网页已切换或仍在加载，请重试')
+    if (typeof text !== 'string' || (!options.allowEmpty && !text.trim())) throw new Error('当前网页没有可用于对话的可见正文')
+    return { title, url, text: text.slice(0, 12_000) }
+  } finally {
+    contents.removeListener('did-start-navigation', onNavigation)
+  }
 }
 
 /** 获取指定网页页签的 WebContents 实例。 */

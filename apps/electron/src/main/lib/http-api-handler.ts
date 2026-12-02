@@ -24,6 +24,7 @@ import { parseBrowserAgentToolRequest, parseChromeDesktopToolRequest, parseWorke
 import type { AgentRpcWorkerFrame, BrowserAgentToolRequest } from './agent-rpc-protocol'
 import { validateChromeDesktopWorkerCapability } from './chrome-desktop-capability'
 import type { BrowserAgentToolResult } from './browser-agent-tool-service'
+import { DSH_BROWSER_TOOL_PATH, DshBrowserToolError } from './dsh-browser-tool-bridge'
 import { redactSensitiveLogValue, shortLogId } from './bridge-log-redaction'
 import type { AppSettings } from '../../types'
 import {
@@ -1296,6 +1297,19 @@ export async function handleHttpApiRequest(
       url = new URL(request.path || '/', `http://${HTTP_API_HOST}:${HTTP_API_PORT}`)
     } catch {
       throw new HttpApiRequestError('请求 URL 不正确', 400, 'invalid_url')
+    }
+
+    if (url.pathname === DSH_BROWSER_TOOL_PATH) {
+      if (request.method !== 'POST') return { status: 405, body: { error: '浏览器工具只支持 POST' } }
+      if (Buffer.byteLength(request.body ?? '') > 32_000) return { status: 413, body: { error: '浏览器工具请求过大' } }
+      const input = await readJsonBody(request)
+      const { dshBrowserToolBridge } = await import('./dsh-browser-tool-runtime')
+      try {
+        return { status: 200, body: { result: await dshBrowserToolBridge.invoke(input) } }
+      } catch (error) {
+        if (error instanceof DshBrowserToolError) return { status: error.status, body: { error: error.message } }
+        return { status: 409, body: { error: '页面操作未完成，请先重新观察页面' } }
+      }
     }
 
     if (url.pathname === '/api/health' && request.method === 'GET') {

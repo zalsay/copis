@@ -71,6 +71,24 @@ fn native_prepare_preserves_ordinary_renderer_body_without_trusted_run_id() {
 }
 
 #[test]
+fn dsh_browser_tool_rejects_browser_origins_and_non_post_before_bridge() {
+    for (method, origin, status) in [
+        ("POST", Some("http://127.0.0.1:5173"), 403),
+        ("OPTIONS", Some("http://127.0.0.1:5173"), 403),
+        ("GET", None, 405),
+    ] {
+        let bridge = Arc::new(Bridge::new());
+        let mut headers = HashMap::new();
+        if let Some(origin) = origin { headers.insert("origin".into(), origin.into()); }
+        let response = run_handle_connection(HttpRequest {
+            method: method.into(), target: super::INTERNAL_DSH_BROWSER_TOOL_PATH.into(), headers, body: Vec::new(),
+        }, Arc::clone(&bridge));
+        assert!(response.starts_with(&format!("HTTP/1.1 {status} ")), "{response}");
+        assert!(bridge.request_records.lock().unwrap().is_empty());
+    }
+}
+
+#[test]
 fn legacy_chatroom_http_routes_are_retired_with_not_found() {
     for path in [
         "/api/chatrooms/v2/rooms",

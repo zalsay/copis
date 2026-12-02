@@ -11,6 +11,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { toast } from 'sonner'
 import {
   Loader2,
   RefreshCw,
@@ -22,7 +23,7 @@ import {
 import { COPIS_OFFICIAL_URL } from '@/components/functional-modules/functional-module-startup-ui'
 import { dshCordisStatusAtom, setAppModeAndRuntimeAtom } from '@/atoms/app-mode'
 import { activeViewAtom } from '@/atoms/active-view'
-import { acknowledgeDshNewSessionAtom, dshReturnToSessionAtom, pendingDshNewSessionsAtom } from '@/atoms/dsh-navigation'
+import { acknowledgeDshNewSessionAtom, browserDshPaneHostAtom, dshReturnToSessionAtom, pendingDshNewSessionsAtom, revealDshWorkspaceAtom } from '@/atoms/dsh-navigation'
 import { searchDialogOpenAtom } from '@/atoms/search-atoms'
 import { planningTabAtom } from '@/atoms/planning-atoms'
 import { workingSettingsOpenAtom } from '@/atoms/working-atoms'
@@ -73,7 +74,9 @@ export function CopisCreationWebView(): React.ReactElement {
   const automationFormOpen = useAtomValue(automationFormAtom).open
   const setActiveView = useSetAtom(activeViewAtom)
   const [clientGeneration, setClientGeneration] = useState(0)
-  const [pendingRequestId] = useAtomValue(pendingDshNewSessionsAtom)
+  const [pendingRequest] = useAtomValue(pendingDshNewSessionsAtom)
+  const browserPane = useAtomValue(browserDshPaneHostAtom)
+  const revealDshWorkspace = useSetAtom(revealDshWorkspaceAtom)
   const returnToSession = useAtomValue(dshReturnToSessionAtom)
   const acknowledgeNewSession = useSetAtom(acknowledgeDshNewSessionAtom)
   const resolvedTheme = useAtomValue(resolvedThemeAtom)
@@ -113,6 +116,15 @@ export function CopisCreationWebView(): React.ReactElement {
       return
     }
 
+    if (activeWebTabId && browserPane?.isConnected) {
+      const { left, top, width, height } = browserPane.getBoundingClientRect()
+      void window.electronAPI?.dshCordis?.updateViewBounds?.({
+        x: Math.round(left), y: Math.round(top), width: Math.round(width), height: Math.round(height),
+        visible: width > 0 && height > 0, browserPane: true,
+      }, status.url)
+      return
+    }
+
     const rect = nativeHostRef.current.getBoundingClientRect()
     // 若当前打开了 Copis 功能视图，则原生视图保持展开左侧 DSH 侧边栏（宽度与原生会话侧栏一致），右侧腾出空间渲染 React 视图；
     // 设置页面则完全隐藏原生 DSH 侧边栏与网页内容，由 Copis 设置面板全屏覆盖呈现。
@@ -135,7 +147,7 @@ export function CopisCreationWebView(): React.ReactElement {
       },
       status.url
     )
-  }, [status.running, status.url, creationSubView, externalRoomDialog, dshSidebarWidth, workingSettingsOpen, activeWebTabId])
+  }, [status.running, status.url, creationSubView, externalRoomDialog, dshSidebarWidth, workingSettingsOpen, activeWebTabId, browserPane])
 
   useLayoutEffect(() => {
     updateNativeBounds()
@@ -146,13 +158,14 @@ export function CopisCreationWebView(): React.ReactElement {
     if (nativeHostRef.current) {
       ro = new ResizeObserver(() => updateNativeBounds())
       ro.observe(nativeHostRef.current)
+      if (browserPane) ro.observe(browserPane)
     }
 
     return () => {
       window.removeEventListener('resize', handleResize)
       ro?.disconnect()
     }
-  }, [updateNativeBounds])
+  }, [updateNativeBounds, browserPane])
 
   // 切离创造模式时隐藏原生 WebContentsView
   useEffect(() => {
@@ -173,10 +186,11 @@ export function CopisCreationWebView(): React.ReactElement {
     void window.electronAPI?.dshCordis?.dispatchToClient?.({
       type: 'COPIS_THEME_CHANGED',
       isDark: resolvedTheme === 'dark',
+      browserPane: Boolean(activeWebTabId && browserPane?.isConnected),
       agentThemeColor,
       creationThemeColor,
     })
-  }, [resolvedTheme, agentThemeColor, creationThemeColor, status.running, status.url])
+  }, [resolvedTheme, agentThemeColor, creationThemeColor, status.running, status.url, activeWebTabId, browserPane, clientGeneration])
 
   // 2. 监听 DSH 客户端事件（通过 preload IPC 与 message 双向监听）
   useEffect(() => {
@@ -195,6 +209,9 @@ export function CopisCreationWebView(): React.ReactElement {
           setClientGeneration((n) => n + 1)
         } else if (e.view === 'conversations' && e.tab?.startsWith('dsh-session-accepted:')) {
           acknowledgeNewSession(e.tab.slice('dsh-session-accepted:'.length))
+        } else if (e.view === 'conversations' && e.tab?.startsWith('dsh-session-failed:')) {
+          acknowledgeNewSession(e.tab.slice('dsh-session-failed:'.length))
+          toast.error('无法准备 DSH 网页对话草稿，请关闭面板后重试')
         } else if (e.view === 'conversations') {
           setCreationSubView(null)
           setActiveView('conversations')
@@ -206,7 +223,7 @@ export function CopisCreationWebView(): React.ReactElement {
             type: 'COPIS_SUBVIEW_CHANGE',
             subview: null,
           })
-          if (nativeHostRef.current && status.url) {
+          if (!browserPane && nativeHostRef.current && status.url) {
             const rect = nativeHostRef.current.getBoundingClientRect()
             void window.electronAPI?.dshCordis?.updateViewBounds?.(
               {
@@ -220,6 +237,7 @@ export function CopisCreationWebView(): React.ReactElement {
             )
           }
         } else if (e.view) {
+          if (browserPane) revealDshWorkspace()
           const nextView = e.view as CreationSubView
           setCreationSubView(nextView)
           void window.electronAPI?.dshCordis?.dispatchToClient?.({
@@ -239,6 +257,7 @@ export function CopisCreationWebView(): React.ReactElement {
           type: 'COPIS_OPEN_SEARCH_MODAL',
         })
       } else if (e.type === 'COPIS_OPEN_SETTINGS') {
+        if (browserPane) revealDshWorkspace()
         setCreationSubView('settings')
         void window.electronAPI?.dshCordis?.dispatchToClient?.({
           type: 'COPIS_SUBVIEW_CHANGE',
@@ -276,7 +295,7 @@ export function CopisCreationWebView(): React.ReactElement {
       unsubIpc?.()
       window.removeEventListener('message', onMsg)
     }
-  }, [roomSidebarIntent, showRoom, setAppModeAndRuntime, setActiveView, acknowledgeNewSession, setPlanningTab, setWorkingSettingsOpen, status.url, workingSettingsOpen, activeWebTabId])
+  }, [roomSidebarIntent, showRoom, setAppModeAndRuntime, setActiveView, acknowledgeNewSession, setPlanningTab, setWorkingSettingsOpen, status.url, workingSettingsOpen, activeWebTabId, browserPane, revealDshWorkspace])
 
   // 创造模式下如果从全局快捷键触发了 searchDialogOpen，转发给 DSH 客户端打开原生搜索浮层并重置
   useEffect(() => {
@@ -299,7 +318,7 @@ export function CopisCreationWebView(): React.ReactElement {
       type: 'COPIS_SUBVIEW_CHANGE',
       subview: null,
     })
-    if (nativeHostRef.current && status.url) {
+    if (!browserPane && nativeHostRef.current && status.url) {
       const rect = nativeHostRef.current.getBoundingClientRect()
       void window.electronAPI?.dshCordis?.updateViewBounds?.(
         {
@@ -312,7 +331,7 @@ export function CopisCreationWebView(): React.ReactElement {
         status.url
       )
     }
-  }, [status.url, workingSettingsOpen, activeWebTabId])
+  }, [status.url, workingSettingsOpen, activeWebTabId, browserPane])
 
   const lastReturnToSession = useRef(returnToSession)
   useEffect(() => {
@@ -322,12 +341,15 @@ export function CopisCreationWebView(): React.ReactElement {
   }, [returnToSession, closeSubView])
 
   useEffect(() => {
-    if (!pendingRequestId || !status.running || !status.url) return
+    if (!pendingRequest || !status.running || !status.url) return
+    const { id: requestId, draft, browserTarget } = pendingRequest
+    // 先挂载可见的网页分栏，再投递绑定请求，避免把一次合法的点击降级为无工具草稿。
+    if (browserTarget && (browserTarget.tabId !== activeWebTabId || !browserPane?.isConnected)) return
     closeSubView()
-    // 页面已加载时立即发送；若启动或重载时错过消息，插件挂载后会触发再次发送。
-    void window.electronAPI.dshCordis.dispatchToClient({ type: 'COPIS_DSH_NEW_SESSION', requestId: pendingRequestId })
+    // 页面已加载时立即派发；若启动或重载时错过，插件挂载后自动重试。
+    void window.electronAPI.dshCordis.dispatchToClient({ type: 'COPIS_DSH_NEW_SESSION', requestId, ...(draft !== undefined && { draft }), ...(browserTarget && { browserTarget }) })
       .catch((error: unknown) => console.error('[创造模式] 投递新会话请求失败:', error))
-  }, [clientGeneration, pendingRequestId, closeSubView, status.running, status.url])
+  }, [clientGeneration, pendingRequest, closeSubView, status.running, status.url, browserPane, activeWebTabId])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

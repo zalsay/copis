@@ -30,6 +30,13 @@ export interface WebTabsSnapshot {
   activeTabId: string | null
 }
 
+/** 当前普通页签供 DSH 对话引用的可见正文快照。 */
+export interface WebPageConversationContext {
+  title: string
+  url: string
+  text: string
+}
+
 /** 单个网页收藏分组。 */
 export interface WebBookmarkGroup {
   id: string
@@ -175,6 +182,7 @@ export interface WebJavascriptPromptResolveInput {
 /** 网页页签相关 IPC 通道。 */
 export const WEB_IPC_CHANNELS = {
   LIST: 'web-tabs:list',
+  READ_CONVERSATION_CONTEXT: 'web-tabs:read-conversation-context',
   CREATE: 'web-tabs:create',
   ACTIVATE: 'web-tabs:activate',
   INCOGNITO_ACTIVATE: 'web-tabs:incognito-activate',

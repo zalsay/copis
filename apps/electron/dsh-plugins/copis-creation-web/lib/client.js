@@ -33,7 +33,7 @@ var __export = (target, all) => {
     });
 };
 
-// ../../node_modules/jotai/vanilla/internals.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/jotai/vanilla/internals.js
 var require_internals = __commonJS((exports2) => {
   function _arrayLikeToArray(r, a) {
     (a == null || a > r.length) && (a = r.length);
@@ -774,7 +774,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
   exports2.INTERNAL_returnAtomValue = returnAtomValue;
 });
 
-// ../../node_modules/jotai/vanilla.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/jotai/vanilla.js
 var require_vanilla = __commonJS((exports2) => {
   var internals = require_internals();
   var keyCount = 0;
@@ -829,7 +829,7 @@ var require_vanilla = __commonJS((exports2) => {
   exports2.getDefaultStore = getDefaultStore;
 });
 
-// ../../node_modules/jotai/react.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/jotai/react.js
 var require_react = __commonJS((exports2) => {
   "use client";
   var React = require("react");
@@ -995,7 +995,7 @@ var require_react = __commonJS((exports2) => {
   exports2.useStore = useStore;
 });
 
-// ../../node_modules/jotai/index.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/jotai/index.js
 var require_jotai = __commonJS((exports2) => {
   var vanilla = require_vanilla();
   var react = require_react();
@@ -1019,7 +1019,7 @@ var require_jotai = __commonJS((exports2) => {
   });
 });
 
-// dsh-plugins/copis-creation-web/src/client.tsx
+// src/client.tsx
 var exports_client = {};
 __export(exports_client, {
   inject: () => inject,
@@ -1030,7 +1030,7 @@ __export(exports_client, {
 });
 module.exports = __toCommonJS(exports_client);
 
-// ../../packages/shared/src/types/dsh.ts
+// ../../../../packages/shared/src/types/dsh.ts
 var DEFAULT_DSH_PINNED_MENU_IDS = ["search", "schedule", "automations"];
 var DSH_SIDEBAR_MIN_WIDTH = 264;
 var DSH_SIDEBAR_MAX_WIDTH = 420;
@@ -1038,20 +1038,21 @@ function isDshExpandedSidebarWidth(width) {
   return typeof width === "number" && width >= DSH_SIDEBAR_MIN_WIDTH && width <= DSH_SIDEBAR_MAX_WIDTH;
 }
 var ROOM_ACTION_LABELS = { roster: "群智能体", copy: "复制分享码", leave: "退出群", dissolve: "解散群" };
+var DSH_WEB_PAGE_DRAFT_LIMIT = 16000;
 
-// ../../node_modules/lucide-react/dist/esm/createLucideIcon.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/createLucideIcon.js
 var import_react2 = require("react");
 
-// ../../node_modules/lucide-react/dist/esm/shared/src/utils.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/shared/src/utils.js
 var toKebabCase = (string) => string.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 var mergeClasses = (...classes) => classes.filter((className, index, array) => {
   return Boolean(className) && className.trim() !== "" && array.indexOf(className) === index;
 }).join(" ").trim();
 
-// ../../node_modules/lucide-react/dist/esm/Icon.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/Icon.js
 var import_react = require("react");
 
-// ../../node_modules/lucide-react/dist/esm/defaultAttributes.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/defaultAttributes.js
 var defaultAttributes = {
   xmlns: "http://www.w3.org/2000/svg",
   width: 24,
@@ -1064,7 +1065,7 @@ var defaultAttributes = {
   strokeLinejoin: "round"
 };
 
-// ../../node_modules/lucide-react/dist/esm/Icon.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/Icon.js
 var Icon = import_react.forwardRef(({
   color = "currentColor",
   size = 24,
@@ -1090,7 +1091,7 @@ var Icon = import_react.forwardRef(({
   ]);
 });
 
-// ../../node_modules/lucide-react/dist/esm/createLucideIcon.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/createLucideIcon.js
 var createLucideIcon = (iconName, iconNode) => {
   const Component = import_react2.forwardRef(({ className, ...props }, ref) => import_react2.createElement(Icon, {
     ref,
@@ -1102,7 +1103,7 @@ var createLucideIcon = (iconName, iconNode) => {
   return Component;
 };
 
-// ../../node_modules/lucide-react/dist/esm/icons/book-open.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/book-open.js
 var BookOpen = createLucideIcon("BookOpen", [
   ["path", { d: "M12 7v14", key: "1akyts" }],
   [
@@ -1114,7 +1115,7 @@ var BookOpen = createLucideIcon("BookOpen", [
   ]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/brain.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/brain.js
 var Brain = createLucideIcon("Brain", [
   [
     "path",
@@ -1139,7 +1140,7 @@ var Brain = createLucideIcon("Brain", [
   ["path", { d: "M19.967 17.484A4 4 0 0 1 18 18", key: "159ez6" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/calendar-clock.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/calendar-clock.js
 var CalendarClock = createLucideIcon("CalendarClock", [
   ["path", { d: "M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5", key: "1osxxc" }],
   ["path", { d: "M16 2v4", key: "4m81vk" }],
@@ -1149,33 +1150,33 @@ var CalendarClock = createLucideIcon("CalendarClock", [
   ["circle", { cx: "16", cy: "16", r: "6", key: "qoo3c4" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/chevron-down.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/chevron-down.js
 var ChevronDown = createLucideIcon("ChevronDown", [
   ["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/chevron-right.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/chevron-right.js
 var ChevronRight = createLucideIcon("ChevronRight", [
   ["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/chevron-up.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/chevron-up.js
 var ChevronUp = createLucideIcon("ChevronUp", [["path", { d: "m18 15-6-6-6 6", key: "153udz" }]]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/copy.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/copy.js
 var Copy = createLucideIcon("Copy", [
   ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2", key: "17jyea" }],
   ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/ellipsis.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/ellipsis.js
 var Ellipsis = createLucideIcon("Ellipsis", [
   ["circle", { cx: "12", cy: "12", r: "1", key: "41hilf" }],
   ["circle", { cx: "19", cy: "12", r: "1", key: "1wjl8i" }],
   ["circle", { cx: "5", cy: "12", r: "1", key: "1pcz8c" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/layout-grid.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/layout-grid.js
 var LayoutGrid = createLucideIcon("LayoutGrid", [
   ["rect", { width: "7", height: "7", x: "3", y: "3", rx: "1", key: "1g98yp" }],
   ["rect", { width: "7", height: "7", x: "14", y: "3", rx: "1", key: "6d4xhi" }],
@@ -1183,34 +1184,34 @@ var LayoutGrid = createLucideIcon("LayoutGrid", [
   ["rect", { width: "7", height: "7", x: "3", y: "14", rx: "1", key: "1bb6yr" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/log-in.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/log-in.js
 var LogIn = createLucideIcon("LogIn", [
   ["path", { d: "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4", key: "u53s6r" }],
   ["polyline", { points: "10 17 15 12 10 7", key: "1ail0h" }],
   ["line", { x1: "15", x2: "3", y1: "12", y2: "12", key: "v6grx8" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/log-out.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/log-out.js
 var LogOut = createLucideIcon("LogOut", [
   ["path", { d: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", key: "1uf3rs" }],
   ["polyline", { points: "16 17 21 12 16 7", key: "1gabdz" }],
   ["line", { x1: "21", x2: "9", y1: "12", y2: "12", key: "1uyos4" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/message-square-plus.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/message-square-plus.js
 var MessageSquarePlus = createLucideIcon("MessageSquarePlus", [
   ["path", { d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", key: "1lielz" }],
   ["path", { d: "M12 7v6", key: "lw1j43" }],
   ["path", { d: "M9 10h6", key: "9gxzsh" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/plus.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/plus.js
 var Plus = createLucideIcon("Plus", [
   ["path", { d: "M5 12h14", key: "1ays0h" }],
   ["path", { d: "M12 5v14", key: "s699le" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/puzzle.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/puzzle.js
 var Puzzle = createLucideIcon("Puzzle", [
   [
     "path",
@@ -1221,19 +1222,19 @@ var Puzzle = createLucideIcon("Puzzle", [
   ]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/rotate-cw.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/rotate-cw.js
 var RotateCw = createLucideIcon("RotateCw", [
   ["path", { d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", key: "1p45f6" }],
   ["path", { d: "M21 3v5h-5", key: "1q7to0" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/search.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/search.js
 var Search = createLucideIcon("Search", [
   ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }],
   ["path", { d: "m21 21-4.3-4.3", key: "1qie3q" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/settings.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/settings.js
 var Settings = createLucideIcon("Settings", [
   [
     "path",
@@ -1245,14 +1246,14 @@ var Settings = createLucideIcon("Settings", [
   ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/timer.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/timer.js
 var Timer = createLucideIcon("Timer", [
   ["line", { x1: "10", x2: "14", y1: "2", y2: "2", key: "14vaq8" }],
   ["line", { x1: "12", x2: "15", y1: "14", y2: "11", key: "17fdiu" }],
   ["circle", { cx: "12", cy: "14", r: "8", key: "1e1u0o" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/trash-2.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/trash-2.js
 var Trash2 = createLucideIcon("Trash2", [
   ["path", { d: "M3 6h18", key: "d0wm0j" }],
   ["path", { d: "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", key: "4alrt4" }],
@@ -1261,29 +1262,29 @@ var Trash2 = createLucideIcon("Trash2", [
   ["line", { x1: "14", x2: "14", y1: "11", y2: "17", key: "xtxkd" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/trending-up.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/trending-up.js
 var TrendingUp = createLucideIcon("TrendingUp", [
   ["polyline", { points: "22 7 13.5 15.5 8.5 10.5 2 17", key: "126l90" }],
   ["polyline", { points: "16 7 22 7 22 13", key: "kwv8wd" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/users-round.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/users-round.js
 var UsersRound = createLucideIcon("UsersRound", [
   ["path", { d: "M18 21a8 8 0 0 0-16 0", key: "3ypg7q" }],
   ["circle", { cx: "10", cy: "8", r: "5", key: "o932ke" }],
   ["path", { d: "M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3", key: "10s06x" }]
 ]);
 
-// ../../node_modules/lucide-react/dist/esm/icons/x.js
+// ../../../../../../../Volumes/RC500/dev/copis/node_modules/lucide-react/dist/esm/icons/x.js
 var X = createLucideIcon("X", [
   ["path", { d: "M18 6 6 18", key: "1bl5f8" }],
   ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
 ]);
-// dsh-plugins/copis-creation-web/src/client.tsx
+// src/client.tsx
 var import_react5 = require("react");
 var import_react_dom = require("react-dom");
 
-// dsh-plugins/copis-creation-web/src/SharedRoomSection.tsx
+// src/SharedRoomSection.tsx
 var import_react3 = require("react");
 var jsx_runtime = require("react/jsx-runtime");
 var empty = {
@@ -1547,7 +1548,7 @@ function SharedRoomSection({ wide, active, open, directory }) {
   });
 }
 
-// dsh-plugins/copis-creation-web/src/MediaPreview.tsx
+// src/MediaPreview.tsx
 var import_react4 = require("react");
 var jsx_runtime2 = require("react/jsx-runtime");
 function stopMedia(element) {
@@ -1709,7 +1710,7 @@ function registerMediaPreview(ctx, getBridge) {
   }))));
 }
 
-// dsh-plugins/copis-creation-web/src/session-completion.ts
+// src/session-completion.ts
 function registerSessionCompletion(ctx, getBridge, host = {
   events: window,
   hasFocus: () => document.hasFocus(),
@@ -1804,7 +1805,7 @@ function registerSessionCompletion(ctx, getBridge, host = {
   });
 }
 
-// dsh-plugins/copis-creation-web/src/client.tsx
+// src/client.tsx
 var jsx_runtime3 = require("react/jsx-runtime");
 var CREATION_STYLES_ID = "copis-creation-web-styles";
 var { atom, useAtom } = require_jotai();
@@ -2216,6 +2217,14 @@ var CREATION_UI_CSS = `
   [class*="uV2eYG_placeholder"] {
     color: #64748b !important;
     font-size: 13.5px !important;
+  }
+
+  /* 同一个原生视图也用于 DSH 首页；仅在网页右侧的浅色分栏提高输入区对比度。 */
+  html[data-copis-browser-pane] body:not([data-ds-dark-theme]) .uV2eYG_input {
+    color: var(--dsw-alias-label-primary, #1f2937) !important;
+  }
+  html[data-copis-browser-pane] body:not([data-ds-dark-theme]) .uV2eYG_placeholder {
+    color: var(--dsw-alias-label-secondary, #475569) !important;
   }
 
   [class*="uV2eYG_add"] {
@@ -3350,26 +3359,75 @@ function CopisSearchModal(props) {
 }
 function CopisShellOverlayManager(props) {
   const [searchOpen, setSearchOpen] = import_react5.useState(false);
+  const { ctx } = props;
   import_react5.useEffect(() => {
     const handleOpenSearch = () => setSearchOpen(true);
+    const key = "copis.dsh.lastNewSessionRequest";
+    let draftInFlight;
+    let disposed = false;
+    const report = (id, accepted) => {
+      if (!disposed)
+        window.copisBridge?.navigate?.("conversations", `dsh-session-${accepted ? "accepted" : "failed"}:${id}`);
+    };
+    const openDraft = async (id, draft, bindBrowserTool) => {
+      try {
+        const { sessions, conversation } = ctx;
+        if (!sessions || !conversation)
+          throw new Error("DSH 会话或输入服务未就绪");
+        const sessionId = await sessions.create();
+        if (disposed)
+          return;
+        await sessions.using(sessionId, { source: "copisBrowserDraft" }, ({ binding }) => {
+          if (disposed)
+            return;
+          const result = conversation.input.requestDraftInitialization(binding, { prompt: draft, whenDraftExists: "keep" });
+          if (result !== "applied")
+            throw new Error("DSH 无法初始化网页草稿");
+          ctx.uiWorkspace.openSession(sessionId);
+          window.sessionStorage.setItem(key, id);
+        });
+        if (bindBrowserTool && !disposed) {
+          await window.copisBridge?.bindBrowserTool?.(id, sessionId).catch(() => false);
+        }
+        report(id, true);
+      } catch {
+        report(id, false);
+      } finally {
+        draftInFlight = undefined;
+      }
+    };
+    const handleNewSession = (event) => {
+      if (event.source && event.source !== window)
+        return;
+      if (event.data?.type !== "COPIS_DSH_NEW_SESSION")
+        return;
+      const { requestId: id, draft } = event.data;
+      if (typeof id !== "string" || !id || id.length > 128)
+        return;
+      if (window.sessionStorage.getItem(key) === id)
+        return report(id, true);
+      if (draftInFlight)
+        return;
+      if (draft !== undefined) {
+        if (typeof draft !== "string" || !draft.trim() || draft.length > DSH_WEB_PAGE_DRAFT_LIMIT)
+          return report(id, false);
+        draftInFlight = id;
+        openDraft(id, draft, event.data.bindBrowserTool === true);
+        return;
+      }
+      setSearchOpen(false);
+      ctx.uiWorkspace.startSession();
+      window.sessionStorage.setItem(key, id);
+      report(id, true);
+    };
     const handleMessage = (event) => {
       if (event.source && event.source !== window)
         return;
       const type = event.data?.type;
-      if (type === "COPIS_DSH_NEW_SESSION") {
-        const id = event.data.requestId;
-        if (typeof id !== "string" || !id || id.length > 128)
-          return;
-        const key = "copis.dsh.lastNewSessionRequest";
-        if (window.sessionStorage.getItem(key) !== id) {
-          setSearchOpen(false);
-          props.ctx.uiWorkspace.startSession();
-          window.sessionStorage.setItem(key, id);
-        }
-        window.copisBridge?.navigate?.("conversations", `dsh-session-accepted:${id}`);
-      } else if (type === "COPIS_OPEN_SEARCH_MODAL" || type === "COPIS_OPEN_SEARCH") {
+      if (type === "COPIS_DSH_NEW_SESSION")
+        handleNewSession(event);
+      else if (type === "COPIS_OPEN_SEARCH_MODAL" || type === "COPIS_OPEN_SEARCH")
         setSearchOpen(true);
-      }
     };
     const handleKeyDown = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -3382,18 +3440,19 @@ function CopisShellOverlayManager(props) {
     window.addEventListener("keydown", handleKeyDown);
     window.copisBridge?.navigate?.("conversations", "dsh-client-ready");
     return () => {
+      disposed = true;
       window.removeEventListener("COPIS_OPEN_SEARCH_MODAL", handleOpenSearch);
       window.removeEventListener("message", handleMessage);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [props.ctx.uiWorkspace]);
+  }, [ctx]);
   return searchOpen ? /* @__PURE__ */ jsx_runtime3.jsx(CopisSearchModal, {
     open: true,
     onClose: () => setSearchOpen(false),
     ctx: props.ctx
   }) : null;
 }
-var inject = ["slots", "layout", "sessions", "workspaces", "documentPreviews", "remote.session", "sidebarRight", "uiWorkspace"];
+var inject = ["slots", "layout", "sessions", "workspaces", "documentPreviews", "remote.session", "sidebarRight", "uiWorkspace", "conversation"];
 function apply(ctx) {
   cachedCordisContext = ctx;
   console.log("[Copis Creation Web] 客户端插件正在激活...", ctx);

@@ -307,7 +307,7 @@ test('Given 创造模式智能体团队 (Team) 检查器 When 检查协同与任
 
 test('Given 创造模式工作区文件检查器 When 解析当前会话与工作区 CWD Then 包含响应式订阅、多源 fallback 与零短路加载', () => {
   // 1. client.tsx 声明注入 workspaces 服务，并声明 getActiveWorkspacePath bridge 接口
-  expect(source).toContain("export const inject = ['slots', 'layout', 'sessions', 'workspaces', 'documentPreviews', 'remote.session', 'sidebarRight', 'uiWorkspace']")
+  expect(source).toContain("export const inject = ['slots', 'layout', 'sessions', 'workspaces', 'documentPreviews', 'remote.session', 'sidebarRight', 'uiWorkspace', 'conversation']")
   expect(source).toContain('getActiveWorkspacePath?: (cwd?: string) => Promise<string>')
   expect(preloadSource).toContain('getActiveWorkspacePath: (cwd?: string) => {')
 

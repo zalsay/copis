@@ -87,6 +87,7 @@ const MAX_RECORDING_FILE_BYTES: u64 = 8 * 1024 * 1024;
 const INTERNAL_TOKEN_HEADER: &str = "x-copis-internal-token";
 const WEB_TOKEN_HEADER: &str = "x-copis-web-token";
 const AGENT_FILE_TOKEN_HEADER: &str = "x-copis-agent-file-token";
+const INTERNAL_DSH_BROWSER_TOOL_PATH: &str = "/api/internal/dsh/browser-tool";
 const INTERNAL_RECORDING_PREFIX: &str = "/internal/browser-workflows/recordings/";
 const DISABLED_WORKING_AUTH_SYNC_PATH: &str = "/internal/working-auth/token";
 const INTERNAL_AGENT_FILES_PREFIX: &str = "/api/internal/agent/files/";
@@ -1632,6 +1633,16 @@ fn handle_connection(
             r#"{"error":"路由不存在","code":"route_not_found"}"#,
             origin,
         );
+        let _ = stream.shutdown(Shutdown::Both);
+        return;
+    }
+    if path == INTERNAL_DSH_BROWSER_TOOL_PATH && (origin.is_some() || request.method != "POST") {
+        let (status, message) = if origin.is_some() {
+            (403, r#"{"error":"浏览器工具只接受本地 DSH Host 请求","code":"origin_not_allowed"}"#)
+        } else {
+            (405, r#"{"error":"浏览器工具只支持 POST","code":"method_not_allowed"}"#)
+        };
+        send_json_response(&mut stream, status, message, None);
         let _ = stream.shutdown(Shutdown::Both);
         return;
     }

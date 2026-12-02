@@ -238,3 +238,47 @@ test('Given RC2 抽屉仍报告宽栏 When 点击 Copis 功能后原生布局收
   await act(async () => frame.setAttribute('data-sidebar-collapsed', 'true'))
   expect(toggleSidebar).toHaveBeenCalledTimes(1)
 })
+
+test('网页内容只初始化一次原生 DSH 草稿，不经过 Pi 或提交消息', async () => {
+  const values = new Map<string, string>()
+  Object.assign(window, { sessionStorage: { getItem: (key: string) => values.get(key), setItem: (key: string, value: string) => values.set(key, value) } })
+  const navigate = mock(() => {})
+  const startSession = mock(() => {})
+  const openSession = mock(() => {})
+  const create = mock(async () => 'browser-dsh-session')
+  const binding = {}
+  const using = mock(async (_id: string, _options: unknown, run: (ref: { binding: object }) => void) => run({ binding }))
+  const requestDraftInitialization = mock(() => 'applied')
+  const bindBrowserTool = mock(async () => true)
+  Object.assign(window.copisBridge!, { navigate, bindBrowserTool })
+  const ctx = { uiWorkspace: { startSession, openSession }, sessions: { create, using }, conversation: { input: { requestDraftInitialization } } }
+  await act(async () => root!.render(<CopisShellOverlayManager ctx={ctx as any} />))
+  const request = { type: 'COPIS_DSH_NEW_SESSION', requestId: 'browser-draft', draft: '标题\n网页正文', bindBrowserTool: true }
+  const deliver = () => window.dispatchEvent(Object.assign(new window.Event('message'), { data: request }))
+  await act(async () => { deliver(); deliver() })
+  await act(async () => { deliver() })
+  expect(create).toHaveBeenCalledTimes(1)
+  expect(startSession).not.toHaveBeenCalled()
+  expect(requestDraftInitialization).toHaveBeenCalledTimes(1)
+  expect(requestDraftInitialization).toHaveBeenCalledWith(binding, { prompt: request.draft, whenDraftExists: 'keep' })
+  expect(openSession).toHaveBeenCalledWith('browser-dsh-session')
+  expect(bindBrowserTool).toHaveBeenCalledTimes(1)
+  expect(bindBrowserTool).toHaveBeenCalledWith('browser-draft', 'browser-dsh-session')
+  expect(navigate).toHaveBeenCalledWith('conversations', 'dsh-session-accepted:browser-draft')
+})
+
+test('DSH 无法准备网页草稿时报告失败，且不回落到普通会话或提交入口', async () => {
+  const navigate = mock(() => {})
+  const startSession = mock(() => {})
+  const openSession = mock(() => {})
+  const create = mock(async () => { throw new Error('DSH 暂不可用') })
+  Object.assign(window, { sessionStorage: { getItem: () => null } })
+  Object.assign(window.copisBridge!, { navigate })
+  await act(async () => root!.render(<CopisShellOverlayManager ctx={{ uiWorkspace: { startSession, openSession }, sessions: { create }, conversation: {} } as any} />))
+  await act(async () => window.dispatchEvent(Object.assign(new window.Event('message'), { data: {
+    type: 'COPIS_DSH_NEW_SESSION', requestId: 'draft-failure', draft: '正文',
+  } })))
+  expect(navigate).toHaveBeenCalledWith('conversations', 'dsh-session-failed:draft-failure')
+  expect(startSession).not.toHaveBeenCalled()
+  expect(openSession).not.toHaveBeenCalled()
+})
