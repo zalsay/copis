@@ -1,6 +1,6 @@
-import { chmodSync, existsSync } from 'node:fs'
+import { accessSync, chmodSync, constants, existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, extname, join, resolve } from 'node:path'
+import { dirname, extname, join, posix, resolve, win32 } from 'node:path'
 import { getFunctionalModulesDir } from './config-paths'
 import { getFunctionalModulePaths, readActiveFunctionalModule } from './functional-module-store'
 
@@ -149,4 +149,53 @@ export function resolveDshNode(
   }
 
   return undefined
+}
+
+/** 仅使用已激活的 Copis Python；开发环境也可复用本机正式模块。 */
+export function resolvePythonRuntimePath(
+  rootDir = getFunctionalModulesDir(),
+  options: { platform?: NodeJS.Platform; fallbackRootDir?: string } = {},
+): string | undefined {
+  const { platform = process.platform } = options
+  const fallbackRootDir = options.fallbackRootDir ?? (rootDir === join(homedir(), '.copis-dev', 'modules')
+    ? join(homedir(), '.copis', 'modules') : undefined)
+  const entrypoint = platform === 'win32' ? 'bin/python.exe' : 'bin/python'
+  for (const root of [rootDir, fallbackRootDir]) {
+    if (!root) continue
+    const active = readActiveFunctionalModule(getFunctionalModulePaths(root), 'python-runtime')
+    if (!active || active.entrypoint !== entrypoint) continue
+    try {
+      if (!statSync(active.path).isFile()) continue
+      accessSync(active.path, platform === 'win32' ? constants.F_OK : constants.X_OK)
+      return active.path
+    } catch {
+      // 模块可能刚被清理；保留 DSH 自身的启动能力，不声称已注入 Python。
+    }
+  }
+  return undefined
+}
+
+/** 将现有 Python 运行时约定传给 DSH 子进程，不修改宿主环境。 */
+export function withDshPythonRuntimeEnv(
+  base: NodeJS.ProcessEnv,
+  pythonPath: string | undefined,
+  platform = process.platform,
+): NodeJS.ProcessEnv {
+  if (!pythonPath) return base
+  const windows = platform === 'win32'
+  const paths = windows ? win32 : posix
+  const normalize = (value: string) => windows ? paths.normalize(value).toLowerCase() : paths.normalize(value)
+  const bin = paths.dirname(pythonPath)
+  // Windows 的 DLL 和 Lib 都在 bin 内，Unix 则以 bin 的父目录为 PYTHONHOME。
+  const home = windows ? bin : paths.dirname(bin)
+  const inheritedPath = base.PATH ?? (windows ? Object.entries(base).find(([key]) => key.toUpperCase() === 'PATH')?.[1] : undefined)
+  const entries = (inheritedPath ?? '').split(paths.delimiter).filter(entry => entry && normalize(entry) !== normalize(bin))
+  const overlay = { PATH: [bin, ...entries].join(paths.delimiter), PYTHONHOME: home, COPIS_PYTHON_RUNTIME_ROOT: home, COPIS_PYTHON: pythonPath }
+  const env = { ...base }
+  if (windows) {
+    for (const key of Object.keys(env)) {
+      if (Object.hasOwn(overlay, key.toUpperCase())) delete env[key]
+    }
+  }
+  return { ...env, ...overlay }
 }

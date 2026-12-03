@@ -2,6 +2,7 @@ import { test, expect } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { withDshPythonRuntimeEnv } from './dsh-runtime'
 
 const runtimeRoot = process.env.COPIS_DSH_TEST_RUNTIME_ROOT
 
@@ -29,3 +30,18 @@ test.skipIf(!runtimeRoot || !nodePath)('Given 官方完整 Bash 链路和最高�
   const output = execFileSync(nodePath!, [join(import.meta.dir, 'test-fixtures/dsh-official-bash-check.mjs'), runtimeRoot!], { encoding: 'utf8', timeout: 30000 })
   expect(JSON.parse(output)).toEqual({ bashCalls: 3, exitCodes: [0, 0, 0], approvalServiceAbsent: true })
 })
+
+const pythonPath = process.env.COPIS_DSH_TEST_PYTHON
+
+test.skipIf(process.platform !== 'darwin' || !runtimeRoot || !nodePath || !pythonPath)(
+  'Given 已激活的 Copis Python When DSH Bash 在 workspace-write 内运行 Then python 和 python3 都命中内置解释器', () => {
+    const output = execFileSync(nodePath!, [join(import.meta.dir, 'test-fixtures/dsh-official-bash-check.mjs'), runtimeRoot!, 'python'], {
+      env: withDshPythonRuntimeEnv(process.env, pythonPath), encoding: 'utf8', timeout: 30000,
+    })
+    const results = JSON.parse(output)
+    expect(results).toEqual([
+      { command: 'python', version: expect.stringMatching(/^3\.12\./) },
+      { command: 'python3', version: expect.stringMatching(/^3\.12\./) },
+    ])
+  }, 35_000,
+)

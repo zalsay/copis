@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { resolveDshCommand, resolveDshNode, resolveDshSpawnSpec } from './dsh-runtime'
+import { resolveDshCommand, resolveDshNode, resolveDshSpawnSpec, resolvePythonRuntimePath, withDshPythonRuntimeEnv } from './dsh-runtime'
 import {
   activateFunctionalModule,
   getFunctionalModulePaths,
@@ -69,6 +69,71 @@ describe('dsh-runtime', () => {
 
     const resolved = resolveDshCommand(root)
     expect(resolved).toBe(launcherPath)
+  })
+
+  test('激活 python-runtime 时成功解析 Python 入口路径', () => {
+    const root = createTempRoot()
+    const paths = getFunctionalModulePaths(root)
+    const versionDirName = 'python-runtime-3.12.14'
+    const versionDir = join(paths.versionsDir, versionDirName)
+    const binDir = join(versionDir, 'bin')
+    mkdirSync(binDir, { recursive: true })
+
+    const pythonName = process.platform === 'win32' ? 'python.exe' : 'python'
+    const pythonPath = join(binDir, pythonName)
+    writeFileSync(pythonPath, '', 'utf8')
+    if (process.platform !== 'win32') chmodSync(pythonPath, 0o755)
+    const packageInfo: FunctionalModulePackage = {
+      name: 'python-runtime', version: '3.12.14', sha256: 'c'.repeat(64), size: 300,
+      format: 'tar.gz', entrypoint: `bin/${pythonName}`, required: true,
+    }
+    writeFileSync(join(versionDir, '.complete'), '', 'utf8')
+    writeFileSync(join(versionDir, 'module-lock.json'), JSON.stringify({ package: packageInfo }), 'utf8')
+    mkdirSync(paths.rootDir, { recursive: true })
+    writeFileSync(paths.activeFile, JSON.stringify({ modules: {
+      'python-runtime': { ...packageInfo, versionDir: `versions/${versionDirName}` },
+    } }), 'utf8')
+
+    expect(resolvePythonRuntimePath(root)).toBe(pythonPath)
+  })
+
+  test('无有效 Python 入口时，仅使用显式允许的 Copis 模块回退目录', () => {
+    const root = createTempRoot()
+    const fallback = createTempRoot()
+    const paths = getFunctionalModulePaths(fallback)
+    const versionDirName = 'python-runtime-3.12.14'
+    const versionDir = join(paths.versionsDir, versionDirName)
+    const entrypoint = 'bin/python.exe'
+    const pythonPath = join(versionDir, entrypoint)
+    mkdirSync(dirname(pythonPath), { recursive: true })
+    const module = { name: 'python-runtime', version: '3.12.14', sha256: 'c'.repeat(64), size: 300, format: 'tar.gz', entrypoint, required: true }
+    writeFileSync(join(versionDir, '.complete'), '')
+    writeFileSync(join(versionDir, 'module-lock.json'), JSON.stringify({ package: module }))
+    writeFileSync(paths.activeFile, JSON.stringify({ modules: { 'python-runtime': { ...module, versionDir: `versions/${versionDirName}` } } }))
+    const options = { platform: 'win32', fallbackRootDir: fallback } as const
+    expect(resolvePythonRuntimePath(root, options)).toBeUndefined()
+    writeFileSync(pythonPath, '')
+    expect(resolvePythonRuntimePath(root, options)).toBe(pythonPath)
+    expect(resolvePythonRuntimePath(root, { platform: 'win32' })).toBeUndefined()
+  })
+
+  test('DSH Python 环境把已激活的目录前置，不修改原始环境', () => {
+    const base = { PATH: '/usr/bin:/opt/copis/python/bin:/bin', PYTHONHOME: '/system/python', DSH_HOME: '/copis/dsh' }
+    expect(withDshPythonRuntimeEnv(base, '/opt/copis/python/bin/python', 'darwin')).toEqual({
+      PATH: '/opt/copis/python/bin:/usr/bin:/bin', PYTHONHOME: '/opt/copis/python',
+      COPIS_PYTHON_RUNTIME_ROOT: '/opt/copis/python', COPIS_PYTHON: '/opt/copis/python/bin/python', DSH_HOME: '/copis/dsh',
+    })
+    expect(base.PYTHONHOME).toBe('/system/python')
+    expect(withDshPythonRuntimeEnv(base, undefined, 'darwin')).toEqual(base)
+  })
+
+  test('Windows Python 使用完整 bin 安装树，并清除环境变量的大小写冲突', () => {
+    const bin = 'C:/Copis Modules/python/bin'.replaceAll('/', '\\')
+    const python = `${bin}\\python.exe`
+    const originalPath = `C:\\Windows;${bin.toLowerCase()}`
+    expect(withDshPythonRuntimeEnv({ Path: originalPath, PATH: originalPath, pythonhome: 'old', Copis_Python: 'old' }, python, 'win32')).toEqual({
+      PATH: `${bin};C:\\Windows`, PYTHONHOME: bin, COPIS_PYTHON_RUNTIME_ROOT: bin, COPIS_PYTHON: python,
+    })
   })
 
   test('激活 node-runtime 时成功解析 node 路径', () => {
