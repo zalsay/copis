@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { resolveDshCommand, resolveDshNode, resolveDshSpawnSpec, resolvePythonRuntimePath, withDshPythonRuntimeEnv } from './dsh-runtime'
+import { resolveDshCommand, resolveDshNode, resolveDshSpawnSpec, resolvePythonRuntimePath, withDshNodeRuntimeEnv, withDshPythonRuntimeEnv } from './dsh-runtime'
 import {
   activateFunctionalModule,
   getFunctionalModulePaths,
@@ -133,6 +133,28 @@ describe('dsh-runtime', () => {
     const originalPath = `C:\\Windows;${bin.toLowerCase()}`
     expect(withDshPythonRuntimeEnv({ Path: originalPath, PATH: originalPath, pythonhome: 'old', Copis_Python: 'old' }, python, 'win32')).toEqual({
       PATH: `${bin};C:\\Windows`, PYTHONHOME: bin, COPIS_PYTHON_RUNTIME_ROOT: bin, COPIS_PYTHON: python,
+    })
+  })
+
+  test('DSH Node 环境把已激活的 Copis 目录前置，不修改原始环境', () => {
+    const base = { PATH: '/usr/bin:/opt/copis/python/bin:/bin', NODE_PATH: '/system/node_modules', DSH_HOME: '/copis/dsh' }
+    expect(withDshNodeRuntimeEnv(base, '/opt/copis/node/bin/node', 'darwin')).toEqual({
+      PATH: '/opt/copis/node/bin:/usr/bin:/opt/copis/python/bin:/bin',
+      NODE_PATH: '/system/node_modules',
+      COPIS_NODE_RUNTIME_ROOT: '/opt/copis/node',
+      COPIS_NODE: '/opt/copis/node/bin/node',
+      DSH_HOME: '/copis/dsh',
+    })
+    expect(base.PATH).toBe('/usr/bin:/opt/copis/python/bin:/bin')
+    expect(withDshNodeRuntimeEnv(base, undefined, 'darwin')).toEqual(base)
+  })
+
+  test('Windows Node 使用 bin 目录，并清除环境变量的大小写冲突', () => {
+    const bin = 'C:/Copis Modules/node/bin'.replaceAll('/', '\\')
+    const node = `${bin}\\node.exe`
+    const originalPath = `C:\\Windows;${bin.toLowerCase()}`
+    expect(withDshNodeRuntimeEnv({ Path: originalPath, PATH: originalPath, copis_node: 'old' }, node, 'win32')).toEqual({
+      PATH: `${bin};C:\\Windows`, COPIS_NODE_RUNTIME_ROOT: `C:\\Copis Modules\\node`, COPIS_NODE: node,
     })
   })
 

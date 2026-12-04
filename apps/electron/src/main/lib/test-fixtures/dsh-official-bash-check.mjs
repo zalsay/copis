@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 
 // 仅加载指定的官方运行时，在独立临时目录中运行固定探针，不读取用户会话或 Profile。
 const probePython = process.argv[3] === 'python'
+const probeNode = process.argv[3] === 'node'
 const require = createRequire(join(process.argv[2], 'package.json'))
 const { Context } = require('@deepseek-ai/cordis')
 const ctx = new Context()
@@ -16,7 +17,7 @@ try {
     await ctx.plugin(plugin.default ?? plugin)
   }
   for (const [name, config] of [
-    ['dsh-sandbox-policy', { mode: probePython ? 'workspace-write' : 'danger-full-access', workspaceRoot: dir }],
+    ['dsh-sandbox-policy', { mode: probePython || probeNode ? 'workspace-write' : 'danger-full-access', workspaceRoot: dir }],
     ['dsh-sandbox-local', {}],
     ['dsh-bash-sandbox', {}],
     ['dsh-shell-env', { dshHome: dir }],
@@ -43,6 +44,27 @@ try {
       assert.equal(realpathSync(info.prefix), realpathSync(process.env.PYTHONHOME))
       assert.equal(info.runtime_root, process.env.PYTHONHOME)
       results.push({ command, version: info.version })
+    }
+    console.log(JSON.stringify(results))
+  } else if (probeNode) {
+    const results = []
+    for (const command of ['node', 'npm']) {
+      const commandText = command === 'node'
+        ? "node -p 'JSON.stringify({version: process.version, executable: process.execPath, runtime_root: process.env.COPIS_NODE_RUNTIME_ROOT})'"
+        : 'npm --version'
+      const result = await tool.execute({
+        command: commandText, description: '只读验证 Copis Node', timeoutMs: 10000, workdir: dir, run_in_background: false,
+      }, { signal: new AbortController().signal, callId: 'copis-official-node-test', deferContext() {} })
+      assert.equal(result.kind, 'foreground')
+      assert.equal(result.exitCode, 0, result.stderr.text)
+      if (command === 'node') {
+        const info = JSON.parse(result.stdout.text)
+        assert.equal(realpathSync(info.executable), realpathSync(process.env.COPIS_NODE))
+        assert.equal(info.runtime_root, process.env.COPIS_NODE_RUNTIME_ROOT)
+        results.push({ command, version: info.version, executable: info.executable })
+      } else {
+        results.push({ command, version: result.stdout.text.trim() })
+      }
     }
     console.log(JSON.stringify(results))
   } else {

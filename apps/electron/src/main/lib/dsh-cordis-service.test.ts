@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import type { ChildProcess } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
@@ -269,6 +269,50 @@ records:
 
   test('Given 上一次 Copis 启动遗留的 DSH 进程 When 判断端口复用策略 Then 必须重启以注入本次启动的新 capability', () => {
     expect(dshCordisService.shouldRestartReusedDshServer(false)).toBe(true)
+  })
+
+  test('Given Copis Node runtime When 启动 DSH Then 子进程显式使用 Copis Node 环境', async () => {
+    if (process.platform === 'win32') return
+    await dshCordisService.stopDshCordisServerAndWait()
+    const tempDir = mkdtempSync(join(tmpdir(), 'copis-test-dsh-node-env-'))
+    const portReservation = Bun.serve({ port: 0, fetch: () => new Response('reserved') })
+    const port = portReservation.port
+    portReservation.stop()
+    if (port === undefined) throw new Error('无法分配测试端口')
+    const nodePath = join(tempDir, 'node-runtime', 'bin', 'node')
+    const envFile = join(tempDir, 'child-env.txt')
+    const dshCommand = join(tempDir, 'dsh.sh')
+    const quotedEnvFile = `'${envFile.replaceAll("'", "'\\''")}'`
+    writeFileSync(dshCommand, `#!/bin/sh
+printf '%s\n' "$COPIS_NODE" "$COPIS_NODE_RUNTIME_ROOT" "$PATH" "$COPIS_DSH_NODE" > ${quotedEnvFile}
+port=""
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = "--port" ]; then port="$2"; shift 2; else shift; fi
+done
+printf "http://127.0.0.1:%s/\n" "$port"
+sleep 30
+`, 'utf8')
+    chmodSync(dshCommand, 0o755)
+
+    try {
+      const status = await dshCordisService.startDshCordisServer({
+        dshRootDir: tempDir,
+        port,
+        dshCommand,
+        dshNode: nodePath,
+        timeoutMs: 2000,
+      })
+
+      expect(status.running).toBe(true)
+      const [copisNode, runtimeRoot, childPath, dshNode] = readFileSync(envFile, 'utf8').trim().split('\n')
+      expect(copisNode).toBe(nodePath)
+      expect(runtimeRoot).toBe(dirname(dirname(nodePath)))
+      expect(childPath?.split(':')[0]).toBe(dirname(nodePath))
+      expect(dshNode).toBe(nodePath)
+    } finally {
+      await dshCordisService.stopDshCordisServerAndWait()
+      rmSync(tempDir, { recursive: true, force: true })
+    }
   })
 
   test('Given 上一次 Copis 启动遗留的 DSH 进程 When 启动 Cordis 服务 Then 避让旧端口并创建本次生命周期的新进程', async () => {

@@ -199,3 +199,31 @@ export function withDshPythonRuntimeEnv(
   }
   return { ...env, ...overlay }
 }
+
+/** 将已激活的 Copis Node 运行时约定传给 DSH 子进程，不修改宿主环境。 */
+export function withDshNodeRuntimeEnv(
+  base: NodeJS.ProcessEnv,
+  nodePath: string | undefined,
+  platform = process.platform,
+): NodeJS.ProcessEnv {
+  if (!nodePath) return base
+  const windows = platform === 'win32'
+  const paths = windows ? win32 : posix
+  const normalize = (value: string) => windows ? paths.normalize(value).toLowerCase() : paths.normalize(value)
+  const bin = paths.dirname(nodePath)
+  const runtimeRoot = paths.dirname(bin)
+  const inheritedPath = base.PATH ?? (windows ? Object.entries(base).find(([key]) => key.toUpperCase() === 'PATH')?.[1] : undefined)
+  const entries = (inheritedPath ?? '').split(paths.delimiter).filter(entry => entry && normalize(entry) !== normalize(bin))
+  const overlay = {
+    PATH: [bin, ...entries].join(paths.delimiter),
+    COPIS_NODE_RUNTIME_ROOT: runtimeRoot,
+    COPIS_NODE: nodePath,
+  }
+  const env = { ...base }
+  if (windows) {
+    for (const key of Object.keys(env)) {
+      if (Object.hasOwn(overlay, key.toUpperCase())) delete env[key]
+    }
+  }
+  return { ...env, ...overlay }
+}

@@ -1,8 +1,8 @@
 import { test, expect } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { withDshPythonRuntimeEnv } from './dsh-runtime'
+import { withDshNodeRuntimeEnv, withDshPythonRuntimeEnv } from './dsh-runtime'
 
 const runtimeRoot = process.env.COPIS_DSH_TEST_RUNTIME_ROOT
 
@@ -42,6 +42,22 @@ test.skipIf(process.platform !== 'darwin' || !runtimeRoot || !nodePath || !pytho
     expect(results).toEqual([
       { command: 'python', version: expect.stringMatching(/^3\.12\./) },
       { command: 'python3', version: expect.stringMatching(/^3\.12\./) },
+    ])
+  }, 35_000,
+)
+
+
+const copisNodePath = process.env.COPIS_DSH_TEST_NODE
+
+test.skipIf(process.platform !== 'darwin' || !runtimeRoot || !copisNodePath)(
+  'Given 已激活的 Copis Node When DSH Bash 在 workspace-write 内运行 Then node 与 npm 都来自内置运行时', () => {
+    const output = execFileSync(nodePath!, [join(import.meta.dir, 'test-fixtures/dsh-official-bash-check.mjs'), runtimeRoot!, 'node'], {
+      env: withDshNodeRuntimeEnv(process.env, copisNodePath), encoding: 'utf8', timeout: 30000,
+    })
+    const results = JSON.parse(output)
+    expect(results).toEqual([
+      { command: 'node', version: expect.stringMatching(/^v24\./), executable: realpathSync(copisNodePath!) },
+      { command: 'npm', version: expect.stringMatching(/^(10|11)\./) },
     ])
   }, 35_000,
 )

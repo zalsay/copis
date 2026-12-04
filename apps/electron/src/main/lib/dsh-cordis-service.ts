@@ -20,7 +20,7 @@ import { Document, parse, parseDocument } from 'yaml'
 import type { DshCordisStatus } from '@copis/shared'
 import { getDefaultSkillsDir, getDshHomeDir } from './config-paths'
 import { getBundledResourcesDir } from './bundled-resources'
-import { resolveDshCommand, resolveDshNode, resolveDshSpawnSpec, resolvePythonRuntimePath, withDshPythonRuntimeEnv } from './dsh-runtime'
+import { resolveDshCommand, resolveDshNode, resolveDshSpawnSpec, resolvePythonRuntimePath, withDshNodeRuntimeEnv, withDshPythonRuntimeEnv } from './dsh-runtime'
 import { patchDshComposerHistoryRuntime } from './dsh-composer-history-patch'
 import { patchDshHeroLogoRuntime } from './dsh-hero-logo-patch'
 import { patchDshDetailsPanelFilePreviewRuntime } from './dsh-details-panel-patch'
@@ -832,12 +832,13 @@ async function doStartDshCordisServer(options: {
   const timeoutMs = options.timeoutMs ?? DSH_START_TIMEOUT_MS
   const pythonPath = resolvePythonRuntimePath()
   if (!pythonPath) console.warn('[DSH Cordis Web] 未找到可用的 Copis Python 运行环境，未注入 Python 路径')
+  if (!dshNode) console.warn('[DSH Cordis Web] 未找到可用的 Copis Node 运行环境，未注入 Node 路径')
 
   return new Promise<DshCordisStatus>((resolve) => {
     let settled = false
     let lastStderr = ''
 
-    const env = withDshPythonRuntimeEnv({
+    const env = withDshNodeRuntimeEnv(withDshPythonRuntimeEnv({
       ...process.env,
       ...modelEnv,
       DSH_HOME: dshHomeDir,
@@ -845,7 +846,7 @@ async function doStartDshCordisServer(options: {
       COPIS_DSH_BROWSER_TOOL_PORT: String(resolveCopisHttpApiPort({ configuredPort: process.env.COPIS_HTTP_API_PORT, isPackaged: require('electron').app?.isPackaged === true })),
       COPIS_DSH_BROWSER_TOOL_RUNTIME: join(dshCmd, '..', '..', 'runtime'),
       ...(dshNode ? { COPIS_DSH_NODE: dshNode } : {}),
-    }, pythonPath)
+    }, pythonPath), dshNode)
 
     const spawnSpec = resolveDshSpawnSpec({
       dshCommand: dshCmd,
