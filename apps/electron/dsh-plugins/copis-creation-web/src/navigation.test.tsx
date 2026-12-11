@@ -117,6 +117,14 @@ test('Given DSH 侧栏 When 点击我的助理 Then 请求 Electron 打开整窗
   expect(navigate.mock.calls).toEqual([['bot-mode']])
 })
 
+test('展开侧栏时在我的助理菜单旁显示推荐胶囊', async () => {
+  await renderSidebar(true)
+  expect(sidebar.querySelector('[aria-label="我的助理"] small')?.textContent).toBe('推荐')
+
+  await renderSidebar(false)
+  expect(sidebar.querySelector('[aria-label="我的助理"] small')).toBeNull()
+})
+
 test('RC2 将工作区嵌套在滚动容器时，Copis 菜单仍在其前，卸载时不留节点', async () => {
   await act(async () => root!.render(<>
     <div className="hHd-Xa_scrollArea"><div className="regionArea" /></div>

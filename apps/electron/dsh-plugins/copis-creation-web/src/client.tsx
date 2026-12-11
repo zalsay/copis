@@ -253,6 +253,18 @@ const CREATION_UI_CSS = `
     white-space: nowrap;
   }
 
+  .copis-assistant-recommendation {
+    display: inline-block;
+    margin-inline-start: 6px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: var(--creation-ui-primary-background, rgba(108, 0, 204, 0.15));
+    color: var(--creation-ui-primary, #6c00cc);
+    font-size: 10px;
+    font-weight: 600;
+    vertical-align: middle;
+  }
+
   .copis-rail-menu-section {
     display: flex;
     flex-direction: column;
@@ -1081,11 +1093,13 @@ export function CreationSidebarNavigation(props: {
   const menu = (
     <div className={wide ? 'copis-menu-section' : 'copis-rail-menu-section'} data-copis-placement="before-workspaces" role="group" aria-label="Copis">
       <button type="button" className={itemClass} aria-label="我的助理" title={wide ? undefined : '我的助理'}
+        aria-description={wide ? '推荐' : undefined}
         onClick={() => {
           if (window.copisBridge?.navigate) window.copisBridge.navigate('bot-mode')
           else window.postMessage({ type: 'COPIS_NAVIGATE', view: 'bot-mode' }, '*')
         }}>
-        <Bot size={wide ? 16 : 18} strokeWidth={1.8} aria-hidden="true" />{wide && <span>我的助理</span>}
+        <Bot size={wide ? 16 : 18} strokeWidth={1.8} aria-hidden="true" />
+        {wide && <span>我的助理<small className="copis-assistant-recommendation">推荐</small></span>}
       </button>
       {SIDEBAR_MENU_ITEMS.map(renderMenuItem)}
       <button type="button" className={`${itemClass} copis-settings-entry`} aria-label="Copis 设置" title={wide ? undefined : 'Copis 设置'}

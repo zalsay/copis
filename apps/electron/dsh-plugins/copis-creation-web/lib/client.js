@@ -914,6 +914,18 @@ var CREATION_UI_CSS = `
     white-space: nowrap;
   }
 
+  .copis-assistant-recommendation {
+    display: inline-block;
+    margin-inline-start: 6px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: var(--creation-ui-primary-background, rgba(108, 0, 204, 0.15));
+    color: var(--creation-ui-primary, #6c00cc);
+    font-size: 10px;
+    font-weight: 600;
+    vertical-align: middle;
+  }
+
   .copis-rail-menu-section {
     display: flex;
     flex-direction: column;
@@ -1667,6 +1679,7 @@ function CreationSidebarNavigation(props) {
         className: itemClass,
         "aria-label": "我的助理",
         title: wide ? undefined : "我的助理",
+        "aria-description": wide ? "推荐" : undefined,
         onClick: () => {
           if (window.copisBridge?.navigate)
             window.copisBridge.navigate("bot-mode");
@@ -1679,8 +1692,14 @@ function CreationSidebarNavigation(props) {
             strokeWidth: 1.8,
             "aria-hidden": "true"
           }),
-          wide && /* @__PURE__ */ jsx_runtime3.jsx("span", {
-            children: "我的助理"
+          wide && /* @__PURE__ */ jsx_runtime3.jsxs("span", {
+            children: [
+              "我的助理",
+              /* @__PURE__ */ jsx_runtime3.jsx("small", {
+                className: "copis-assistant-recommendation",
+                children: "推荐"
+              })
+            ]
           })
         ]
       }),

@@ -185,6 +185,7 @@ export function openBotMode(parent: BrowserWindow | null, onReturn: () => void, 
     })
     botWindow = win
     let showing = false
+    let returningToCreation = false
     const contents = win.webContents
     const ipc = contents.ipc
     const isBotPage = (event: Electron.IpcMainEvent) => {
@@ -192,7 +193,18 @@ export function openBotMode(parent: BrowserWindow | null, onReturn: () => void, 
       return frame && frame === contents.mainFrame && URL.parse(frame.url)?.origin === host.origin
     }
     ipc.on(RETURN_EVENT, (event) => {
-      if (showing && isBotPage(event)) win.close()
+      if (!showing || getIsQuitting() || !isBotPage(event)) return
+      returningToCreation = true
+      win.close()
+    })
+    win.on('close', (event) => {
+      if (returningToCreation) {
+        returningToCreation = false
+        return
+      }
+      if (!showing || getIsQuitting()) return
+      event.preventDefault()
+      app.quit()
     })
     let reportReady: (event: Electron.IpcMainEvent) => void
     let timer: ReturnType<typeof setTimeout>
