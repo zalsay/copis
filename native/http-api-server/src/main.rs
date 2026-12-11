@@ -3564,9 +3564,6 @@ fn main() {
             process::exit(1);
         }
     };
-    // Electron 此时只启动了子进程，尚未把 Rust API 判定为 ready。
-    // 先用真实请求相同的直连 transport 选定模型入口，再开放监听端口，
-    // 避免健康检查在 model-request 尚未就绪时误判启动完成。
     let model_client = match ModelRequestClient::from_environment() {
         Ok(client) => client,
         Err(error) => {
@@ -3575,7 +3572,7 @@ fn main() {
         }
     };
     eprintln!(
-        "[HTTP API] model-request 直连地址已选择：{}",
+        "[HTTP API] model-request 直连地址：{}",
         model_client.base_url()
     );
     let working_gateway = Arc::new(WorkingGateway::with_model_client(

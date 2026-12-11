@@ -51,10 +51,7 @@ import { getOrCreateHttpApiWebToken } from './http-api-web-token'
 import {
   MODEL_BASE_URL_ENV,
   MODEL_REQUEST_BASE_URL_ENV,
-  MODEL_REQUEST_BASE_URLS_ENV,
-  MODEL_REQUEST_PROBE_TIMEOUT_MS_ENV,
   resolveCopisBackendEndpoints,
-  type CopisBackendEndpointResolution,
 } from './backend-endpoint-resolver'
 import { redactSensitiveLogValue } from './bridge-log-redaction'
 import { getIsQuitting } from './app-lifecycle'
@@ -78,8 +75,6 @@ function resolvePiExtensionsDir(): string | undefined {
 
 const RUST_HTTP_API_BINARY = 'copis-http-api-server'
 const HEALTH_POLL_INTERVAL_MS = 100
-// Rust 会在开放监听端口前执行最多 6 秒的 model-request 直连探测，
-// 健康检查需为剩余初始化留出余量。
 const DEFAULT_HEALTH_TIMEOUT_MS = 15_000
 
 export type HttpApiSpawn = (
@@ -105,9 +100,6 @@ export interface HttpApiServerOptions {
   workerLaunch?: PiWorkerLaunch
   backendUrl?: string
   modelBaseUrl?: string
-  modelBaseUrls?: string[]
-  modelProbeTimeoutMs?: number
-  endpointConfigUrl?: string
   /** 仅测试内部注入；生产启动路径使用 ensureDefaultWorkspace()。 */
   paymentWorkspace?: Pick<AgentWorkspace, 'slug' | 'projectRootPath' | 'projectPath'>
 }
@@ -541,6 +533,9 @@ function spawnManagedProcess(
   ))
   const internalToken = randomBytes(32).toString('hex')
   const sanitizedEnv: NodeJS.ProcessEnv = { ...process.env }
+  // 已安装的旧版 Rust 模块仍会读取这些变量，避免它们触发地址探测。
+  delete sanitizedEnv.COPIS_MODEL_REQUEST_BASE_URLS
+  delete sanitizedEnv.COPIS_MODEL_REQUEST_PROBE_TIMEOUT_MS
   for (const key of Object.keys(sanitizedEnv)) {
     const lower = key.toLowerCase()
     if (lower === 'http_proxy' || lower === 'https_proxy' || lower === 'all_proxy') {
@@ -578,20 +573,6 @@ function spawnManagedProcess(
           : {}),
         ...(options.modelBaseUrl || process.env[MODEL_REQUEST_BASE_URL_ENV]
           ? { [MODEL_REQUEST_BASE_URL_ENV]: options.modelBaseUrl ?? process.env[MODEL_REQUEST_BASE_URL_ENV] }
-          : {}),
-        ...(options.modelBaseUrls || process.env[MODEL_REQUEST_BASE_URLS_ENV]
-          ? {
-              [MODEL_REQUEST_BASE_URLS_ENV]: options.modelBaseUrls
-                ? JSON.stringify(options.modelBaseUrls)
-                : process.env[MODEL_REQUEST_BASE_URLS_ENV],
-            }
-          : {}),
-        ...(options.modelProbeTimeoutMs || process.env[MODEL_REQUEST_PROBE_TIMEOUT_MS_ENV]
-          ? {
-              [MODEL_REQUEST_PROBE_TIMEOUT_MS_ENV]: String(
-                options.modelProbeTimeoutMs ?? process.env[MODEL_REQUEST_PROBE_TIMEOUT_MS_ENV],
-              ),
-            }
           : {}),
         ...(piExtensionsDir ? { COPIS_PI_EXTENSIONS_DIR: piExtensionsDir } : {}),
         ...(nodeRuntimeRoot ? { COPIS_RUNTIME_ROOT: nodeRuntimeRoot } : {}),
@@ -671,40 +652,16 @@ function spawnManagedProcess(
   }
 }
 
-async function resolveHttpApiBackend(
-  options: HttpApiServerOptions,
-): Promise<{ options: HttpApiServerOptions; resolution: CopisBackendEndpointResolution }> {
-  const resolution = await resolveCopisBackendEndpoints({
+export function prepareHttpApiBackend(options: HttpApiServerOptions = {}): HttpApiServerOptions {
+  const endpoints = resolveCopisBackendEndpoints({
     configuredBackendUrl: options.backendUrl,
     configuredModelBaseUrl: options.modelBaseUrl,
-    endpointConfigUrl: options.endpointConfigUrl,
-    fetchImpl: options.fetchImpl,
   })
-  return {
-    options: {
-      ...options,
-      backendUrl: resolution.backendUrl,
-      modelBaseUrl: resolution.modelBaseUrl,
-      modelBaseUrls: resolution.modelBaseUrls,
-      modelProbeTimeoutMs: resolution.modelProbeTimeoutMs,
-    },
-    resolution,
-  }
-}
-
-export async function prepareHttpApiBackend(
-  options: HttpApiServerOptions = {},
-): Promise<HttpApiServerOptions> {
-  const prepared = await resolveHttpApiBackend(options)
-  process.env.COPIS_BACKEND_URL = prepared.resolution.backendUrl
-  process.env[MODEL_BASE_URL_ENV] = prepared.resolution.modelBaseUrl
-  process.env[MODEL_REQUEST_BASE_URL_ENV] = prepared.resolution.modelBaseUrl
-  process.env[MODEL_REQUEST_BASE_URLS_ENV] = JSON.stringify(prepared.resolution.modelBaseUrls)
-  process.env[MODEL_REQUEST_PROBE_TIMEOUT_MS_ENV] = String(prepared.resolution.modelProbeTimeoutMs)
-  console.log(
-    `[HTTP API] edu-api endpoint 已选择（${prepared.resolution.source}）：${prepared.resolution.backendUrl}；model-request 候选：${prepared.resolution.modelBaseUrls.join(', ')}`,
-  )
-  return prepared.options
+  process.env.COPIS_BACKEND_URL = endpoints.backendUrl
+  process.env[MODEL_BASE_URL_ENV] = endpoints.modelBaseUrl
+  process.env[MODEL_REQUEST_BASE_URL_ENV] = endpoints.modelBaseUrl
+  console.log(`[HTTP API] edu-api 地址：${endpoints.backendUrl}；model-request 地址：${endpoints.modelBaseUrl}`)
+  return { ...options, ...endpoints }
 }
 
 function stopManagedProcess(
@@ -828,7 +785,7 @@ export function startHttpApiServer(options: HttpApiServerOptions = {}): void {
 }
 
 export async function updateHttpApiServer(options: HttpApiServerOptions = {}): Promise<boolean> {
-  const runtimeOptions = await prepareHttpApiBackend(options)
+  const runtimeOptions = prepareHttpApiBackend(options)
   const rootDir = getRootDir(runtimeOptions)
   const paths = getFunctionalModulePaths(rootDir)
   const previous = readActiveFunctionalModule(paths, 'rust-http-api')
@@ -927,7 +884,7 @@ export type EnsureRustHttpApiServerReadyResult =
 export async function ensureRustHttpApiServerReady(
   options: HttpApiServerOptions = {},
 ): Promise<EnsureRustHttpApiServerReadyResult> {
-  const runtimeOptions = await prepareHttpApiBackend(options)
+  const runtimeOptions = prepareHttpApiBackend(options)
   const rootDir = getRootDir(runtimeOptions)
   const paths = getFunctionalModulePaths(rootDir)
 
@@ -975,7 +932,7 @@ export function shouldInstallMissingHttpApiModule(isPackaged: boolean): boolean 
 }
 
 export async function ensureHttpApiServer(options: HttpApiServerOptions = {}): Promise<void> {
-  const runtimeOptions = await prepareHttpApiBackend(options)
+  const runtimeOptions = prepareHttpApiBackend(options)
   const rootDir = getRootDir(runtimeOptions)
   if (resolveBinaryPath({ ...runtimeOptions, rootDir })) {
     startHttpApiServer({ ...runtimeOptions, rootDir })

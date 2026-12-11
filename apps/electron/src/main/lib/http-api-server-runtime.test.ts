@@ -460,27 +460,32 @@ describe('Rust HTTP API 功能模块生命周期', () => {
     expect(records[0]?.options.env?.COPIS_PI_RPC_WORKER).toBeUndefined()
   })
 
-  test('Rust 启动环境注入已选 edu-api 根地址和 working-model 地址', async () => {
+  test('Given 遗留的多地址配置 When 准备启动 Rust Then 直接使用官方入口且不探测外网', async () => {
     const root = createRoot()
     const packageInfo = rustPackage('0.1.0', 'endpoint-aware-rust-api')
     await activateRustVersion(root, packageInfo, 'endpoint-aware-rust-api')
     const records: SpawnRecord[] = []
-    const previousBackendUrl = process.env.COPIS_BACKEND_URL
-    const previousModelBaseUrl = process.env.WORKING_AGENT_MODEL_BASE_URL
-    const previousModelRequestBaseUrl = process.env.COPIS_MODEL_REQUEST_BASE_URL
-    const previousModelRequestBaseUrls = process.env.COPIS_MODEL_REQUEST_BASE_URLS
-    const previousModelProbeTimeoutMs = process.env.COPIS_MODEL_REQUEST_PROBE_TIMEOUT_MS
-    const endpointConfigUrl = 'https://configured.example.test/api/client/model-request-endpoints'
+    const endpointEnv = [
+      'COPIS_BACKEND_URL',
+      'WORKING_AGENT_MODEL_BASE_URL',
+      'COPIS_MODEL_REQUEST_BASE_URL',
+      'COPIS_MODEL_ENDPOINTS_URL',
+      'COPIS_MODEL_REQUEST_BASE_URLS',
+      'COPIS_MODEL_REQUEST_PROBE_TIMEOUT_MS',
+    ]
+    const previousEnv = endpointEnv.map(key => [key, process.env[key]] as const)
+    for (const key of endpointEnv) delete process.env[key]
+    process.env.COPIS_MODEL_ENDPOINTS_URL = 'https://legacy.example.test/api/client/model-request-endpoints'
+    process.env.COPIS_MODEL_REQUEST_BASE_URLS = '["https://legacy.example.test/model-request"]'
+    process.env.COPIS_MODEL_REQUEST_PROBE_TIMEOUT_MS = '1000'
+    const requests: string[] = []
 
     try {
-      const options = await prepareHttpApiBackend({
+      const options = prepareHttpApiBackend({
         rootDir: join(root, 'modules'),
-        backendUrl: 'https://configured.example.test',
-        modelBaseUrl: 'https://configured.example.test/api/internal/working-model',
-        endpointConfigUrl,
         fetchImpl: async (input) => {
-          expect(input).toBe(endpointConfigUrl)
-          return Response.json({ base_urls: [] })
+          requests.push(String(input))
+          return Response.json({ base_urls: ['https://legacy.example.test/model-request'] })
         },
       })
       startHttpApiServer({
@@ -489,28 +494,18 @@ describe('Rust HTTP API 功能模块生命周期', () => {
         spawnImpl: spawnFixture(records),
       })
 
-      expect(records[0]?.options.env?.COPIS_BACKEND_URL).toBe('https://configured.example.test')
-      expect(records[0]?.options.env?.WORKING_AGENT_MODEL_BASE_URL).toBe(
-        'https://configured.example.test/api/internal/working-model',
-      )
-      expect(records[0]?.options.env?.COPIS_MODEL_REQUEST_BASE_URL).toBe(
-        'https://configured.example.test/api/internal/working-model',
-      )
-      expect(records[0]?.options.env?.COPIS_MODEL_REQUEST_BASE_URLS).toBe(
-        '["https://configured.example.test/api/internal/working-model"]',
-      )
-      expect(Number(records[0]?.options.env?.COPIS_MODEL_REQUEST_PROBE_TIMEOUT_MS)).toBeGreaterThan(0)
+      expect(requests).toEqual([])
+      const env = records[0]?.options.env
+      expect(env?.COPIS_BACKEND_URL).toBe('https://pie.meetlife.com.cn/pi-api')
+      expect(env?.WORKING_AGENT_MODEL_BASE_URL).toBe('https://pie.meetlife.com.cn/model-request')
+      expect(env?.COPIS_MODEL_REQUEST_BASE_URL).toBe('https://pie.meetlife.com.cn/model-request')
+      expect(env?.COPIS_MODEL_REQUEST_BASE_URLS).toBeUndefined()
+      expect(env?.COPIS_MODEL_REQUEST_PROBE_TIMEOUT_MS).toBeUndefined()
     } finally {
-      if (previousBackendUrl === undefined) delete process.env.COPIS_BACKEND_URL
-      else process.env.COPIS_BACKEND_URL = previousBackendUrl
-      if (previousModelBaseUrl === undefined) delete process.env.WORKING_AGENT_MODEL_BASE_URL
-      else process.env.WORKING_AGENT_MODEL_BASE_URL = previousModelBaseUrl
-      if (previousModelRequestBaseUrl === undefined) delete process.env.COPIS_MODEL_REQUEST_BASE_URL
-      else process.env.COPIS_MODEL_REQUEST_BASE_URL = previousModelRequestBaseUrl
-      if (previousModelRequestBaseUrls === undefined) delete process.env.COPIS_MODEL_REQUEST_BASE_URLS
-      else process.env.COPIS_MODEL_REQUEST_BASE_URLS = previousModelRequestBaseUrls
-      if (previousModelProbeTimeoutMs === undefined) delete process.env.COPIS_MODEL_REQUEST_PROBE_TIMEOUT_MS
-      else process.env.COPIS_MODEL_REQUEST_PROBE_TIMEOUT_MS = previousModelProbeTimeoutMs
+      for (const [key, value] of previousEnv) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
     }
   })
 
