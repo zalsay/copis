@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, Menu, nativeImage, nativeTheme, protocol, screen, shell } from 'electron'
+import { app, BrowserWindow, dialog, Menu, nativeImage, nativeTheme, protocol, screen, shell, type BrowserWindowConstructorOptions } from 'electron'
+import { FUNCTIONAL_MODULE_IPC_CHANNELS, type FunctionalModuleProgressPayload } from '@copis/shared'
 import { join } from 'path'
 import { existsSync } from 'fs'
 import { httpApiPortArgument, httpApiWebTokenArgument } from './lib/http-api-web-token'
@@ -513,20 +514,21 @@ function createWindow(): void {
   if (!launchBotAtStartup) loadMainWindowContent(mainWindow)
 }
 
-function createRuntimeProgressWindow(title: string, parent?: BrowserWindow): BrowserWindow {
+function createRuntimeProgressWindow(title: string, options?: BrowserWindowConstructorOptions): BrowserWindow {
   const settings = getSettings()
   syncNativeThemeSource(settings.themeMode, settings.themeStyle)
   const window = new BrowserWindow({
     title,
-    ...(parent ? { parent, modal: true } : {}),
-    width: 440,
-    height: 220,
+    width: 600,
+    height: 620,
+    useContentSize: true,
     resizable: false,
     maximizable: false,
     minimizable: false,
     fullscreenable: false,
     show: false,
-    webPreferences: { sandbox: true },
+    webPreferences: { sandbox: true, preload: join(__dirname, 'preload.cjs') },
+    ...options,
   })
   if (process.platform !== 'darwin') window.removeMenu()
   window.once('ready-to-show', () => {
@@ -548,20 +550,17 @@ function createStartupWindow(): BrowserWindow {
 }
 
 function loadStartupProgressPage(window: BrowserWindow): Promise<void> {
-  return window.loadFile(app.isPackaged
-    ? join(__dirname, 'renderer', 'startup.html')
-    : join(app.getAppPath(), 'src', 'renderer', 'public', 'startup.html'))
-}
+  const settings = getSettings()
+  const query = {
+    window: 'startup-progress',
+    dsh: app.isPackaged ? 'required' : 'skipped',
+    themeStyle: settings.themeMode === 'special' ? settings.themeStyle ?? 'default' : 'default',
+  }
+  if (app.isPackaged) return window.loadFile(join(__dirname, 'renderer', 'index.html'), { query })
 
-function showRuntimeProgress(window: BrowserWindow, label: string, progress: number): void {
-  if (window.isDestroyed()) return
-  window.setProgressBar(progress)
-  void window.webContents.executeJavaScript(`(() => {
-    document.getElementById('status').textContent = ${JSON.stringify(label)};
-    const bar = document.querySelector('progress');
-    if (${progress} < 0) bar.removeAttribute('value');
-    else bar.value = ${progress};
-  })()`).catch(() => {})
+  const url = new URL(DEV_SERVER_URL)
+  for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
+  return window.loadURL(url.toString())
 }
 
 function loadMainWindowContent(window: BrowserWindow): void {
@@ -633,21 +632,33 @@ async function bootstrap(): Promise<void> {
   })
   await safeAwait('加载启动页', () => loadStartupProgressPage(splash))
   if (splash.isDestroyed() || getIsQuitting()) return
+  let lastDownloadPercent: number | undefined
+  const reportProgress = (payload: FunctionalModuleProgressPayload): void => {
+    if (splash.isDestroyed() || getIsQuitting()) return
+    // 下载器按块报告，窗口只在百分比变化时刷新。
+    const downloadPercent = payload.phase === 'download' && payload.totalBytes && payload.downloadedBytes !== undefined
+      ? Math.min(100, Math.floor(100 * payload.downloadedBytes / payload.totalBytes))
+      : undefined
+    if (downloadPercent !== undefined && downloadPercent === lastDownloadPercent) return
+    lastDownloadPercent = downloadPercent
+    splash.setProgressBar(downloadPercent === undefined ? -1 : downloadPercent / 100)
+    splash.webContents.send(FUNCTIONAL_MODULE_IPC_CHANNELS.PROGRESS, payload)
+  }
   if (app.isPackaged) {
     while (!splash.isDestroyed() && !getIsQuitting()) {
-      let lastLabel = ''
+      reportProgress({ name: 'dsh', phase: 'manifest', detail: '正在检查创造模式组件', progress: 0 })
       try {
-        await ensureDshStartupRuntime({rootDir:getFunctionalModulesDir(), onProgress: payload => {
-          if (splash.isDestroyed()) return
-          const percent = Math.round(payload.progress * 100)
-          const label = `正在准备创造模式运行时 · ${percent}%`
-          if (lastLabel === label) return
-          lastLabel = label
-          showRuntimeProgress(splash, label, payload.progress)
-        }})
+        await ensureDshStartupRuntime({
+          rootDir: getFunctionalModulesDir(),
+          onProgress: (payload) => {
+            if (payload.phase !== 'done' && payload.phase !== 'error') reportProgress(payload)
+          },
+        })
+        reportProgress({ name: 'dsh', phase: 'done', detail: '创造模式组件已就绪', progress: 1 })
         break
       } catch (error) {
         if (splash.isDestroyed() || getIsQuitting()) return
+        reportProgress({ name: 'dsh', phase: 'error', detail: '创造模式组件准备失败', progress: 0 })
         console.error('[启动] DSH 下载或激活失败:', error)
         const {response} = await dialog.showMessageBox(splash, {type:'error', message:'创造模式运行时尚未就绪',
           detail:'请检查网络和磁盘空间，并确认当前平台已发布匹配的 DSH 组件。重试不会清除已有工作区。',
@@ -656,9 +667,18 @@ async function bootstrap(): Promise<void> {
       }
     }
     if (splash.isDestroyed() || getIsQuitting()) return
-    showRuntimeProgress(splash, 'Copis 正在准备核心服务', -1)
   }
-  await ensureRustHttpApiServerReady()
+  try {
+    const core = await ensureRustHttpApiServerReady({ onProgress: reportProgress })
+    if (core.status === 'ready') {
+      reportProgress({ name: 'rust-http-api', phase: 'done', detail: '系统核心模块已就绪', progress: 1 })
+    } else {
+      reportProgress({ name: 'rust-http-api', phase: 'error', detail: '需要更新 Copis', progress: 0 })
+    }
+  } catch (error) {
+    reportProgress({ name: 'rust-http-api', phase: 'error', detail: '系统核心模块准备失败', progress: 0 })
+    throw error
+  }
   if (splash.isDestroyed() || getIsQuitting()) return
 
   // Runtime 检测在 Rust 子进程中异步执行。
@@ -769,29 +789,33 @@ async function prepareBotModeRuntime(): Promise<string> {
   const nodeReady = Boolean(resolveDshNode(rootDir))
   if (installed && nodeReady) return installed
 
-  const existingSplash = startupWindow
-  const splash = existingSplash ?? createRuntimeProgressWindow('正在准备我的助理', mainWindow ?? undefined)
+  const startupSplash = startupWindow
+  const parent = startupSplash ? null : mainWindow
+  const splash = createRuntimeProgressWindow('正在准备我的助理', {
+    ...(parent ? { parent, modal: true } : {}),
+    height: nodeReady ? 500 : 620,
+    // 安装事务完成后关闭窗口，避免关闭窗口被误当成取消下载。
+    closable: false,
+  })
+  splash.once('show', () => {
+    if (startupSplash && !startupSplash.isDestroyed()) startupSplash.hide()
+  })
   try {
-    if (!existingSplash) {
-      // 安装事务完成后关闭窗口，避免关闭窗口被误当成取消下载。
-      splash.setClosable(false)
-      await loadStartupProgressPage(splash)
-    }
-    let lastLabel = ''
+    await splash.loadFile(join(__dirname, 'renderer', 'index.html'), {
+      query: { window: 'bot-runtime-progress', node: nodeReady ? 'ready' : 'missing', bot: installed ? 'ready' : 'missing' },
+    })
     const options: Parameters<typeof ensureBotRuntime>[0] = {
       rootDir,
-      onProgress: ({ phase, detail, progress }) => {
-        if (phase === 'error') return
-        const label = `${detail} · ${Math.round(progress * 100)}%`
-        if (label === lastLabel) return
-        lastLabel = label
-        showRuntimeProgress(splash, label, progress)
+      onProgress: (payload) => {
+        if (splash.isDestroyed() || payload.phase === 'error') return
+        splash.setProgressBar(payload.progress)
+        splash.webContents.send(FUNCTIONAL_MODULE_IPC_CHANNELS.PROGRESS, payload)
       },
     }
     if (!nodeReady) await installFunctionalModule({ name: 'node-runtime' }, options)
     return await ensureBotRuntime(options)
   } finally {
-    if (!existingSplash && !splash.isDestroyed()) splash.destroy()
+    if (!splash.isDestroyed()) splash.destroy()
   }
 }
 

@@ -11,7 +11,7 @@ import '@fontsource-variable/inter/index.css'
 
 import React, { useEffect, useMemo, useRef } from 'react'
 import ReactDOM from 'react-dom/client'
-import { useSetAtom, useAtomValue, useStore } from 'jotai'
+import { getDefaultStore, useSetAtom, useAtomValue, useStore } from 'jotai'
 import App from './App'
 import {
   themeModeAtom,
@@ -56,6 +56,7 @@ import {
 } from './atoms/working-model-catalog-atoms'
 import { workingPaymentRefreshAtom } from './atoms/working-payment-atoms'
 import { updateStatusAtom, initializeUpdater } from './atoms/updater'
+import { functionalModuleProgressAtom } from './atoms/functional-modules'
 import {
   notificationsEnabledAtom,
   notificationSoundEnabledAtom,
@@ -114,23 +115,31 @@ import { showCapabilityChangeToasts } from './lib/capabilities-toast'
 import { GlobalShortcuts } from './components/shortcuts/GlobalShortcuts'
 import { VoiceDictationApp } from './components/voice-dictation/VoiceDictationApp'
 import { ChromeDesktopCaptureHost } from './components/agent/ChromeDesktopCaptureHost'
+import { BotRuntimeProgressPage } from './components/functional-modules/BotRuntimeProgressPage'
+import { EarlyStartupProgressPage } from './components/functional-modules/EarlyStartupProgressPage'
 import { TabSwitcher } from './components/tabs/TabSwitcher'
 import { getEnabledAgentChannelIds } from './lib/agent-channel-selection'
 import { WindowControls } from './components/WindowControls'
 import { CopisLogo } from './lib/model-logo'
 import { installHttpApiBridge } from './lib/http-api-bridge'
+import { THEME_STYLES } from '../types'
 import './styles/globals.css'
 import 'katex/dist/katex.min.css'
 
 // ===== 窗口类型检测 =====
-const isQuickTaskWindow = new URLSearchParams(window.location.search).get('window') === 'quick-task'
-const isVoiceDictationIndicatorWindow = new URLSearchParams(window.location.search).get('window') === 'voice-dictation-indicator'
-const isDetachedPreviewWindow = new URLSearchParams(window.location.search).get('window') === 'detached-preview'
-const isWebBookmarksWindow = new URLSearchParams(window.location.search).get('window') === 'web-bookmarks'
-const isWebJavascriptPromptWindow = new URLSearchParams(window.location.search).get('window') === 'web-javascript-prompt'
-// 普通浏览器没有 Electron Preload，改用本地 HTTP API 兼容层；专用 prompt 入口不安装完整桥接。
-if (!isWebJavascriptPromptWindow) installHttpApiBridge()
-const isMainWindow = !isQuickTaskWindow && !isVoiceDictationIndicatorWindow && !isDetachedPreviewWindow && !isWebBookmarksWindow && !isWebJavascriptPromptWindow
+const windowParams = new URLSearchParams(window.location.search)
+const windowType = windowParams.get('window')
+const isQuickTaskWindow = windowType === 'quick-task'
+const isVoiceDictationIndicatorWindow = windowType === 'voice-dictation-indicator'
+const isDetachedPreviewWindow = windowType === 'detached-preview'
+const isWebBookmarksWindow = windowType === 'web-bookmarks'
+const isWebJavascriptPromptWindow = windowType === 'web-javascript-prompt'
+const isBotRuntimeProgressWindow = windowType === 'bot-runtime-progress'
+const isEarlyStartupProgressWindow = windowType === 'startup-progress'
+const isComponentProgressWindow = isBotRuntimeProgressWindow || isEarlyStartupProgressWindow
+// 普通浏览器没有 Electron Preload，改用本地 HTTP API 兼容层。
+if (!isWebJavascriptPromptWindow && !isComponentProgressWindow) installHttpApiBridge()
+const isMainWindow = !isQuickTaskWindow && !isVoiceDictationIndicatorWindow && !isDetachedPreviewWindow && !isWebBookmarksWindow && !isWebJavascriptPromptWindow && !isComponentProgressWindow
 
 type WorkingDefaultModelSettings = {
   agentChannelId?: string
@@ -1065,8 +1074,39 @@ function TabStatePersistenceInitializer(): null {
   return null
 }
 
-// ===== 快速任务窗口：轻量渲染 =====
-if (isQuickTaskWindow) {
+function ComponentProgressWindow(): React.ReactElement {
+  const progresses = useAtomValue(functionalModuleProgressAtom)
+  if (isEarlyStartupProgressWindow) {
+    return <EarlyStartupProgressPage progresses={progresses} needsDsh={windowParams.get('dsh') === 'required'} />
+  }
+  return (
+    <BotRuntimeProgressPage
+      progresses={progresses}
+      needsNode={windowParams.get('node') === 'missing'}
+      needsBot={windowParams.get('bot') === 'missing'}
+    />
+  )
+}
+
+if (isComponentProgressWindow) {
+  // 页面完成加载后主进程立即安装组件，在 React 挂载前订阅进度。
+  const store = getDefaultStore()
+  const unsubscribe = window.electronAPI.onFunctionalModuleProgress((payload) => {
+    store.set(functionalModuleProgressAtom, (current) => ({ ...current, [payload.name]: payload }))
+  })
+  window.addEventListener('beforeunload', unsubscribe, { once: true })
+  if (isEarlyStartupProgressWindow) {
+    // 主进程已同步原生主题，此时设置 IPC 尚未注册。
+    const style = THEME_STYLES.find((value) => value === windowParams.get('themeStyle')) ?? 'default'
+    applyThemeToDOM(style === 'default' ? 'system' : 'special', style, window.matchMedia('(prefers-color-scheme: dark)').matches)
+  }
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      {isBotRuntimeProgressWindow && <ThemeInitializer />}
+      <ComponentProgressWindow />
+    </React.StrictMode>
+  )
+} else if (isQuickTaskWindow) {
   import('./components/quick-task/QuickTaskApp').then(({ QuickTaskApp }) => {
     ReactDOM.createRoot(document.getElementById('root')!).render(
       <React.StrictMode>

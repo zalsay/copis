@@ -10,12 +10,14 @@ export interface StartupModuleRow {
   description: string
 }
 
+export const STARTUP_CORE_MODULE: StartupModuleRow = {
+  name: 'rust-http-api',
+  displayName: '系统核心模块',
+  description: 'Copis 的核心运行能力，负责本地服务和智能功能',
+}
+
 export const STARTUP_MODULE_ROWS: readonly StartupModuleRow[] = [
-  {
-    name: 'rust-http-api',
-    displayName: '系统核心模块',
-    description: 'Copis 的核心运行能力，负责本地服务和智能功能',
-  },
+  STARTUP_CORE_MODULE,
   {
     name: 'playwright-core',
     displayName: '浏览器自动化内核',
