@@ -96,7 +96,8 @@ import { registerIpcHandlers } from './ipc'
 import { ensureRustHttpApiServerReady, stopHttpApiServer } from './lib/http-api-server'
 import { createTray, destroyTray, getTray } from './tray'
 import { initializeRuntime } from './lib/runtime-init'
-import { seedDefaultSkills } from './lib/config-paths'
+import { ensureDshStartupRuntime } from './lib/dsh-startup-download'
+import { getFunctionalModulesDir, seedDefaultSkills } from './lib/config-paths'
 import { ensureDefaultWorkspace, ensureInvestmentWorkspace, upgradeDefaultSkillsInWorkspaces, migrateLegacyAgentWorkspaceProjectDirectories } from './lib/agent-workspace-manager'
 import { formatBootstrapErrorDialog } from './lib/bootstrap-error'
 import { hasActiveAgentSessions, stopAllAgents, cleanupAgentRuntimeResources } from './lib/agent-service'
@@ -104,7 +105,7 @@ import { disposePiMcpConnections } from './lib/adapters/pi-mcp-tools'
 import { markRunningDelegationsAsInterrupted } from './lib/agent-session-manager'
 import { stopDshTradingServer } from './lib/dsh-trading-service'
 import { stopDshCordisServer, registerDshCordisWebSessionHeaders } from './lib/dsh-cordis-service'
-import { startCodexAppServer, stopCodexAppServer } from './lib/codex-app-server-service'
+import { stopCodexAppServer } from './lib/codex-app-server-service'
 import { configureUpdater, initAutoUpdater, cleanupUpdater } from './lib/updater/auto-updater'
 import { startWorkspaceWatcher, stopWorkspaceWatcher } from './lib/workspace-watcher'
 import { disposeWebTabs, saveWebTabsSession, setWebTabHostWindow } from './lib/web-tab-manager'
@@ -117,7 +118,6 @@ import {
   registerBridge,
   stopAllBridges,
 } from './lib/bridge-registry'
-import { startPlanningReminderScheduler, stopPlanningReminderScheduler } from './lib/planning-reminder-scheduler'
 import { feishuBridgeManager } from './lib/feishu-bridge-manager'
 import { getFeishuMultiBotConfig } from './lib/feishu-config'
 import { stopFeishuSyncSleepBlocker } from './lib/feishu-sleep-blocker'
@@ -127,7 +127,6 @@ import { getDingTalkMultiBotConfig } from './lib/dingtalk-config'
 import { wechatBridge } from './lib/wechat-bridge'
 import { getWeChatConfig } from './lib/wechat-config'
 import { createQuickTaskWindow, toggleQuickTaskWindow, destroyQuickTaskWindow } from './lib/quick-task-window'
-import { destroyPlanningWindow, showPlanningWindow } from './lib/planning-window'
 import {
   createVoiceDictationWindow,
   toggleVoiceDictationWindow,
@@ -601,6 +600,33 @@ async function bootstrap(): Promise<void> {
     : join(app.getAppPath(), 'src', 'renderer', 'public', 'startup.html')
   await safeAwait('加载启动页', () => splash.loadFile(startupPath))
   if (splash.isDestroyed() || getIsQuitting()) return
+  if (app.isPackaged) {
+    while (!splash.isDestroyed() && !getIsQuitting()) {
+      let lastLabel = ''
+      try {
+        await ensureDshStartupRuntime({rootDir:getFunctionalModulesDir(), onProgress: payload => {
+          if (splash.isDestroyed()) return
+          const percent = Math.round(payload.progress * 100)
+          const label = `正在准备创造模式运行时 · ${percent}%`
+          if (lastLabel === label) return
+          lastLabel = label
+          splash.setProgressBar(payload.progress)
+          void splash.webContents.executeJavaScript(`document.getElementById('status').textContent = ${JSON.stringify(label)}`).catch(() => {})
+        }})
+        break
+      } catch (error) {
+        if (splash.isDestroyed() || getIsQuitting()) return
+        console.error('[启动] DSH 下载或激活失败:', error)
+        const {response} = await dialog.showMessageBox(splash, {type:'error', message:'创造模式运行时尚未就绪',
+          detail:'请检查网络和磁盘空间，并确认当前平台已发布匹配的 DSH 组件。重试不会清除已有工作区。',
+          buttons:['重试','退出'], defaultId:0, cancelId:1})
+        if (response !== 0) { app.quit(); return }
+      }
+    }
+    if (splash.isDestroyed() || getIsQuitting()) return
+    splash.setProgressBar(-1)
+    void splash.webContents.executeJavaScript("document.getElementById('status').textContent = 'Copis 正在准备核心服务'").catch(() => {})
+  }
   await ensureRustHttpApiServerReady()
   if (splash.isDestroyed() || getIsQuitting()) return
 
@@ -701,17 +727,6 @@ async function bootstrap(): Promise<void> {
       toggleVoiceDictationWindow({ targetIsCopis: mainWindow?.isFocused() === true })
     }),
   )
-
-  safeRun('startPlanningReminderScheduler', startPlanningReminderScheduler)
-
-  // 专业模式开启时，自动启动 Codex App Server 守护服务
-  if (getSettings().professionalMode === true) {
-    safeRun('autoStartCodexAppServer', () => {
-      startCodexAppServer().catch((err) => {
-        console.warn('[主进程] 自动启动 Codex App Server 失败:', err)
-      })
-    })
-  }
 
 }
 
@@ -828,14 +843,12 @@ app.on('before-quit', (event) => {
   stopAgentToolsWatcher()
   // DSH 不自动连接旧 IM；仍清理通过 IPC 手动建立的连接。
   stopAllBridges()
-  stopPlanningReminderScheduler()
   // 释放飞书同步防休眠
   stopFeishuSyncSleepBlocker()
   // 注销全局快捷键
   unregisterAllGlobalShortcuts()
   // 销毁辅助窗口
   destroyQuickTaskWindow()
-  destroyPlanningWindow()
   destroyVoiceDictationWindow()
   // 关闭 Pi MCP 桥接连接（释放 stdio 子进程）
   disposePiMcpConnections().catch(() => {})

@@ -8,7 +8,7 @@ import {
   type WebTabsSnapshot,
 } from '@copis/shared'
 import { activeWebTabAtom, activeWebTabIdAtom, webTabsAtom } from '@/atoms/web-tabs'
-import { cancelBrowserDshNewSessionsAtom, requestDshNewSessionAtom } from '@/atoms/dsh-navigation'
+import { browserDshPageTargetAtom, cancelBrowserDshNewSessionsAtom, requestDshNewSessionAtom } from '@/atoms/dsh-navigation'
 import { liveTranslateActiveAtom, liveTranslateOpenAtom } from '@/atoms/live-translate-atoms'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -17,7 +17,6 @@ import { CopisAgentLightLogo, CopisAgentLogo } from '@/lib/model-logo'
 import { toast } from 'sonner'
 import { WebBookmarksPopover } from './WebBookmarksPopover'
 import { BrowserDshChatPane } from './BrowserDshChatPane'
-import { createBrowserDshDraft } from './browser-dsh-draft'
 import { LiveTranslatePanel, LiveSubtitleOverlay } from './index'
 import { getIncognitoActionState } from './browser-incognito-ui'
 import {
@@ -270,45 +269,25 @@ export function WebBrowserSurface(): React.ReactElement {
   }, [activeTab])
 
   const store = useStore()
-  const [dshPage, setDshPage] = React.useState<{ tabId: string; url: string } | null>(null)
-  const [readingPage, setReadingPage] = React.useState(false)
-  const readPageAbort = React.useRef<AbortController | null>(null)
-  const canReadPage = Boolean(activeTab && !activeTab.isIncognito && !activeTab.isLoading && /^https?:\/\//i.test(activeTab.url))
+  const [dshPage, setDshPage] = useAtom(browserDshPageTargetAtom)
+  const canOpenDshPane = Boolean(activeTab && !activeTab.isIncognito && !activeTab.isLoading && /^https?:\/\//i.test(activeTab.url))
   const showDshPane = Boolean(dshPage && dshPage.tabId === activeTabId && dshPage.url === activeTab?.url && !activeTab?.isIncognito)
   React.useLayoutEffect(() => {
     setDshPage(null)
-    setReadingPage(false)
-    return () => {
-      readPageAbort.current?.abort()
-      readPageAbort.current = null
-      store.set(cancelBrowserDshNewSessionsAtom)
-    }
-  }, [activeTabId, activeTab?.url, store])
+    return () => { store.set(cancelBrowserDshNewSessionsAtom) }
+  }, [activeTabId, activeTab?.url, setDshPage, store])
 
   const closeDshPane = () => {
     setDshPage(null)
     store.set(cancelBrowserDshNewSessionsAtom)
   }
 
-  async function handleBrowserDshChat() {
+  function handleBrowserDshChat() {
     if (showDshPane) { closeDshPane(); return }
-    if (!activeTab || !canReadPage || readPageAbort.current) return
+    if (!activeTab || !canOpenDshPane) return
     const target = { tabId: activeTab.id, url: activeTab.url }
-    const request = new AbortController()
-    readPageAbort.current = request
-    setReadingPage(true)
-    try {
-      const page = await window.electronAPI.webTabs.readConversationContext(target)
-      const current = store.get(activeWebTabAtom)
-      if (request.signal.aborted || current?.id !== target.tabId || current.url !== target.url || current.isIncognito) return
-      // 网页正文作为引用数据进入可编辑草稿，不触发 DSH 提交或工具调用。
-      store.set(requestDshNewSessionAtom, createBrowserDshDraft(page), target)
-      setDshPage(target)
-    } catch (error) {
-      if (!request.signal.aborted) toast.error(error instanceof Error ? error.message : '无法读取当前网页正文')
-    } finally {
-      if (readPageAbort.current === request) { readPageAbort.current = null; setReadingPage(false) }
-    }
+    store.set(requestDshNewSessionAtom, target)
+    setDshPage(target)
   }
 
   const handleBookmarkNavigate = React.useCallback(async (url: string): Promise<void> => {
@@ -407,8 +386,8 @@ export function WebBrowserSurface(): React.ReactElement {
         <BrowserToolbarButton
           label={showDshPane ? '关闭网页 DSH 对话' : '使用 DSH 对话阅读当前网页'}
           showTooltip={false}
-          disabled={readingPage || (!canReadPage && !showDshPane)}
-          onClick={() => void handleBrowserDshChat()}
+          disabled={!canOpenDshPane && !showDshPane}
+          onClick={handleBrowserDshChat}
         >
           <img src={CopisAgentLightLogo} alt="" className="size-4 rounded-[25%] object-cover dark:hidden" />
           <img src={CopisAgentLogo} alt="" className="hidden size-4 rounded-[25%] object-cover dark:block" />

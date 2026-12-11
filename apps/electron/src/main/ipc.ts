@@ -57,9 +57,7 @@ import { registerWechatIpcHandlers } from './ipc/wechat.ipc'
 import { registerAgentMailIpcHandlers } from './ipc/agent-mail.ipc'
 import { registerStorageIpcHandlers } from './ipc/storage.ipc'
 import { registerMigrationIpcHandlers } from './ipc/migration.ipc'
-import { registerPlanningIpcHandlers } from './ipc/planning.ipc'
 import { registerChromeDesktopIpcHandlers } from './ipc/chrome-desktop.ipc'
-import { registerAutomationIpcHandlers } from './ipc/automation.ipc'
 import { registerMemoryIngestionIpcHandlers } from './ipc/memory-ingestion.ipc'
 import { registerTradingIpcHandlers } from './ipc/trading.ipc'
 import { registerDshIpcHandlers } from './ipc/dsh.ipc'
@@ -174,9 +172,7 @@ export function registerIpcHandlers(): void {
 
   registerWindowIpcHandlers()
 
-  registerPlanningIpcHandlers()
 
-  registerAutomationIpcHandlers()
 
   registerMemoryIngestionIpcHandlers()
 

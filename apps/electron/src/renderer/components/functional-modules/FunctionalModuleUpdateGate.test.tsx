@@ -257,5 +257,28 @@ describe('FunctionalModuleUpdateGate 客户端版本过低更新弹窗', () => {
     // 底层卡片上也包含重新检查与打开官网
     expect(html).toContain('重新检查')
   })
+
+  test('Given Electron IPC 包装的版本过低错误 When 渲染门禁界面 Then 仍能弹出需要更新 Copis 弹窗而非退回通用错误', () => {
+    const ipcError = "Error invoking remote method 'functional-modules:ensure-required': Copis 版本过低，需要至少 2.0.11"
+    store.set(functionalModuleStartupAtom, {
+      phase: 'error',
+      detail: ipcError,
+      progress: 0,
+      error: ipcError,
+    })
+
+    const html = renderToString(
+      <Provider store={store}>
+        <FunctionalModuleUpdateGate>
+          <div>工作区内容</div>
+        </FunctionalModuleUpdateGate>
+      </Provider>,
+    )
+
+    expect(html).toContain('data-alert-dialog-root')
+    expect(html).toContain('需要更新 Copis')
+    expect(html).toContain('Copis v2.0.11')
+    expect(html).not.toContain('必要组件暂未准备完成，请重试后继续使用。')
+  })
 })
 

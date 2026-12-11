@@ -4,7 +4,7 @@
  * 架构重构为 Electron 原生 WebContentsView 承载，彻底去除 <iframe> 标签：
  * - 由主进程单例 WebContentsView 直接渲染原生 Chromium 网页，无沙箱与层级割裂；
  * - 尺寸矩形 Bounds 实时对齐，保证生命周期完全独立于 React 渲染，零重载、长连接不中断；
- * - 创造模式下左侧保持 DSH Web 原生侧边栏，点击 Copis 功能（记忆/知识库/日程等）时，
+ * - 创造模式下左侧保持 DSH Web 原生侧边栏，点击 Copis 功能（知识库/我的投资）时，
  *   WebContentsView 宽度自适应收敛至侧边栏，右侧无缝呈现对应的 Copis 原生功能组件；
  * - 点击新建会话或历史会话瞬间切回 DSH 聊天界面，外层 Agent 侧边栏绝对不渲染。
  */
@@ -17,28 +17,18 @@ import {
   RefreshCw,
   Lightbulb,
   AlertCircle,
-  Download,
   ExternalLink,
 } from 'lucide-react'
 import { COPIS_OFFICIAL_URL } from '@/components/functional-modules/functional-module-startup-ui'
 import { dshCordisStatusAtom, setAppModeAndRuntimeAtom } from '@/atoms/app-mode'
 import { activeViewAtom } from '@/atoms/active-view'
-import { acknowledgeDshNewSessionAtom, browserDshPaneHostAtom, dshReturnToSessionAtom, pendingDshNewSessionsAtom, revealDshWorkspaceAtom } from '@/atoms/dsh-navigation'
-import { searchDialogOpenAtom } from '@/atoms/search-atoms'
-import { planningTabAtom } from '@/atoms/planning-atoms'
+import { acknowledgeDshNewSessionAtom, browserDshPaneHostAtom, browserDshSessionPendingAtom, dshReturnToSessionAtom, pendingDshNewSessionsAtom, rejectDshNewSessionAtom, revealDshWorkspaceAtom } from '@/atoms/dsh-navigation'
 import { workingSettingsOpenAtom } from '@/atoms/working-atoms'
 import { activeWebTabIdAtom } from '@/atoms/web-tabs'
-import { automationFormAtom } from '@/atoms/automation-atoms'
 import { resolvedThemeAtom, agentThemeColorAtom, creationThemeColorAtom } from '@/atoms/theme'
 import { CopisWorkingFeedbackDialog } from '@/components/app-shell/CopisWorkingFeedbackDialog'
 import { Button } from '@/components/ui/button'
-import { PlanningView } from '@/components/planning/PlanningView'
-import { AutomationsListView } from '@/components/automation/AutomationsListView'
-import { AutomationFormView } from '@/components/automation/AutomationFormView'
-import { MemoryView } from '@/components/memory/MemoryView'
 import { KnowledgeView } from '@/components/knowledge/KnowledgeView'
-import { ExpertTeamView } from '@/components/expert-team/ExpertTeamView'
-import { AgentSkillsView } from '@/components/agent-skills/AgentSkillsView'
 import { FundStockTerminalView } from '@/components/trading/FundStockTerminalView'
 import { ManagedRoomDialog } from '../dsh-group-chat/ManagedRoomDialog'
 import { roomDirectoryAtom, useRoomSidebarBridge } from '../dsh-group-chat/shared-room-directory'
@@ -48,34 +38,28 @@ import { cn } from '@/lib/utils'
 import { isDshExpandedSidebarWidth, type DshClientEvent } from '@copis/shared'
 
 type CreationSubView =
-  | 'planning'
-  | 'automations'
-  | 'memory'
   | 'knowledge'
-  | 'expert-team'
-  | 'agent-skills'
   | 'fund-stock'
   | 'group-chat'
   | 'settings'
   | null
 
-import { clampDshSidebarWidth, formatCreationErrorMessage, isDshModuleMissingError, shouldInstallDshModule } from './creation-dsh-helper'
+import { clampDshSidebarWidth, dshViewportWidth, formatCreationErrorMessage, isDshModuleMissingError } from './creation-dsh-helper'
 export { clampDshSidebarWidth, isDshModuleMissingError }
 
 
 export function CopisCreationWebView(): React.ReactElement {
   const [status, setStatus] = useAtom(dshCordisStatusAtom)
   const setAppModeAndRuntime = useSetAtom(setAppModeAndRuntimeAtom)
-  const [searchDialogOpen, setSearchDialogOpen] = useAtom(searchDialogOpenAtom)
-  const setPlanningTab = useSetAtom(planningTabAtom)
   const setWorkingSettingsOpen = useSetAtom(workingSettingsOpenAtom)
   const workingSettingsOpen = useAtomValue(workingSettingsOpenAtom)
   const activeWebTabId = useAtomValue(activeWebTabIdAtom)
-  const automationFormOpen = useAtomValue(automationFormAtom).open
   const setActiveView = useSetAtom(activeViewAtom)
   const [clientGeneration, setClientGeneration] = useState(0)
   const [pendingRequest] = useAtomValue(pendingDshNewSessionsAtom)
   const browserPane = useAtomValue(browserDshPaneHostAtom)
+  const preparingBrowserSession = useAtomValue(browserDshSessionPendingAtom)
+  const rejectNewSession = useSetAtom(rejectDshNewSessionAtom)
   const revealDshWorkspace = useSetAtom(revealDshWorkspaceAtom)
   const returnToSession = useAtomValue(dshReturnToSessionAtom)
   const acknowledgeNewSession = useSetAtom(acknowledgeDshNewSessionAtom)
@@ -87,9 +71,6 @@ export function CopisCreationWebView(): React.ReactElement {
   // 未就绪时默认处于启动/检测状态，避免首帧闪现未就绪/错误页
   const [starting, setStarting] = useState(!status.running || !status.url)
   const [startError, setStartError] = useState<string | null>(null)
-  const [installingModule, setInstallingModule] = useState(false)
-  const [installProgressText, setInstallProgressText] = useState<string | null>(null)
-  const [installPercentage, setInstallPercentage] = useState(0)
   const [creationSubView, setCreationSubView] = useState<CreationSubView>(null)
   const showRoom = useCallback(() => {
     setCreationSubView('group-chat')
@@ -98,6 +79,7 @@ export function CopisCreationWebView(): React.ReactElement {
   }, [])
   const roomSidebarIntent = useRoomSidebarBridge(status.running && Boolean(status.url), clientGeneration, showRoom)
   const externalRoomDialog = !!useAtomValue(roomDirectoryAtom).management && creationSubView !== 'group-chat'
+  const [nativeSettingsOpen, setNativeSettingsOpen] = useState(false)
   const [dshSidebarWidth, setDshSidebarWidth] = useState(280)
 
   const nativeHostRef = useRef<HTMLDivElement>(null)
@@ -120,7 +102,7 @@ export function CopisCreationWebView(): React.ReactElement {
       const { left, top, width, height } = browserPane.getBoundingClientRect()
       void window.electronAPI?.dshCordis?.updateViewBounds?.({
         x: Math.round(left), y: Math.round(top), width: Math.round(width), height: Math.round(height),
-        visible: width > 0 && height > 0, browserPane: true,
+        visible: !preparingBrowserSession && width > 0 && height > 0, browserPane: true,
       }, status.url)
       return
     }
@@ -129,12 +111,7 @@ export function CopisCreationWebView(): React.ReactElement {
     // 若当前打开了 Copis 功能视图，则原生视图保持展开左侧 DSH 侧边栏（宽度与原生会话侧栏一致），右侧腾出空间渲染 React 视图；
     // 设置页面则完全隐藏原生 DSH 侧边栏与网页内容，由 Copis 设置面板全屏覆盖呈现。
     const isSettings = creationSubView === 'settings'
-    const effectiveSidebarWidth = clampDshSidebarWidth(dshSidebarWidth)
-    const effectiveWidth = isSettings
-      ? 0
-      : (creationSubView || externalRoomDialog)
-        ? Math.min(effectiveSidebarWidth, rect.width)
-        : rect.width
+    const effectiveWidth = dshViewportWidth(rect.width, dshSidebarWidth, creationSubView, nativeSettingsOpen, externalRoomDialog)
     const isVisible = !workingSettingsOpen && !isSettings && !activeWebTabId && rect.width > 0 && rect.height > 0
 
     void window.electronAPI?.dshCordis?.updateViewBounds?.(
@@ -147,7 +124,7 @@ export function CopisCreationWebView(): React.ReactElement {
       },
       status.url
     )
-  }, [status.running, status.url, creationSubView, externalRoomDialog, dshSidebarWidth, workingSettingsOpen, activeWebTabId, browserPane])
+  }, [status.running, status.url, creationSubView, nativeSettingsOpen, externalRoomDialog, dshSidebarWidth, workingSettingsOpen, activeWebTabId, browserPane, preparingBrowserSession])
 
   useLayoutEffect(() => {
     updateNativeBounds()
@@ -210,8 +187,9 @@ export function CopisCreationWebView(): React.ReactElement {
         } else if (e.view === 'conversations' && e.tab?.startsWith('dsh-session-accepted:')) {
           acknowledgeNewSession(e.tab.slice('dsh-session-accepted:'.length))
         } else if (e.view === 'conversations' && e.tab?.startsWith('dsh-session-failed:')) {
-          acknowledgeNewSession(e.tab.slice('dsh-session-failed:'.length))
-          toast.error('无法准备 DSH 网页对话草稿，请关闭面板后重试')
+          if (rejectNewSession(e.tab.slice('dsh-session-failed:'.length))) {
+            toast.error('未能接入 copis_browser，网页对话未开启，请重试')
+          }
         } else if (e.view === 'conversations') {
           setCreationSubView(null)
           setActiveView('conversations')
@@ -236,26 +214,21 @@ export function CopisCreationWebView(): React.ReactElement {
               status.url
             )
           }
-        } else if (e.view) {
+        } else if (e.view === 'knowledge' || e.view === 'fund-stock') {
           if (browserPane) revealDshWorkspace()
-          const nextView = e.view as CreationSubView
+          const nextView = e.view
           setCreationSubView(nextView)
           void window.electronAPI?.dshCordis?.dispatchToClient?.({
             type: 'COPIS_SUBVIEW_CHANGE',
             subview: nextView,
           })
-          if (e.view === 'planning' && e.tab) {
-            setPlanningTab(e.tab as any)
-          }
         }
+      } else if (e.type === 'COPIS_DSH_NATIVE_SETTINGS') {
+        setNativeSettingsOpen(e.open)
       } else if (e.type === 'COPIS_DSH_SIDEBAR_INFO') {
         if (isDshExpandedSidebarWidth(e.width)) {
           setDshSidebarWidth(clampDshSidebarWidth(e.width))
         }
-      } else if (e.type === 'COPIS_OPEN_SEARCH') {
-        void window.electronAPI?.dshCordis?.dispatchToClient?.({
-          type: 'COPIS_OPEN_SEARCH_MODAL',
-        })
       } else if (e.type === 'COPIS_OPEN_SETTINGS') {
         if (browserPane) revealDshWorkspace()
         setCreationSubView('settings')
@@ -284,7 +257,7 @@ export function CopisCreationWebView(): React.ReactElement {
     const unsubIpc = window.electronAPI?.dshCordis?.onClientEvent?.(handleClientEvent)
     const onMsg = (event: MessageEvent) => {
       // 群目录只接受由主进程校验过 DSH 主 frame 的导航事件。
-      if (event.data?.type === 'COPIS_NAVIGATE' && event.data.view === 'group-chat') return
+      if (event.data?.type === 'COPIS_DSH_NATIVE_SETTINGS' || (event.data?.type === 'COPIS_NAVIGATE' && event.data.view === 'group-chat')) return
       if (event.data && typeof event.data === 'object' && 'type' in event.data) {
         handleClientEvent(event.data as DshClientEvent)
       }
@@ -295,17 +268,16 @@ export function CopisCreationWebView(): React.ReactElement {
       unsubIpc?.()
       window.removeEventListener('message', onMsg)
     }
-  }, [roomSidebarIntent, showRoom, setAppModeAndRuntime, setActiveView, acknowledgeNewSession, setPlanningTab, setWorkingSettingsOpen, status.url, workingSettingsOpen, activeWebTabId, browserPane, revealDshWorkspace])
+  }, [roomSidebarIntent, showRoom, setAppModeAndRuntime, setActiveView, acknowledgeNewSession, rejectNewSession, setWorkingSettingsOpen, status.url, workingSettingsOpen, activeWebTabId, browserPane, revealDshWorkspace])
 
-  // 创造模式下如果从全局快捷键触发了 searchDialogOpen，转发给 DSH 客户端打开原生搜索浮层并重置
+  // 同步背景侧栏宽度；宿主重新挂载时也补取仍存活的原生设置面板状态。
   useEffect(() => {
-    if (searchDialogOpen) {
-      void window.electronAPI?.dshCordis?.dispatchToClient?.({
-        type: 'COPIS_OPEN_SEARCH_MODAL',
-      })
-      setSearchDialogOpen(false)
-    }
-  }, [searchDialogOpen, setSearchDialogOpen])
+    if (status.running && status.url) void window.electronAPI?.dshCordis?.dispatchToClient?.({
+      type: 'COPIS_DSH_SYNC_NATIVE_SETTINGS',
+      sidebarWidth: clampDshSidebarWidth(dshSidebarWidth),
+    })
+    else setNativeSettingsOpen(false)
+  }, [status.running, status.url, dshSidebarWidth, clientGeneration])
 
   // 3. 关闭右侧 Copis 功能视图并切回 DSH 聊天
   const closeSubView = useCallback(() => {
@@ -342,25 +314,25 @@ export function CopisCreationWebView(): React.ReactElement {
 
   useEffect(() => {
     if (!pendingRequest || !status.running || !status.url) return
-    const { id: requestId, draft, browserTarget } = pendingRequest
+    const { id: requestId, browserTarget } = pendingRequest
     // 先挂载可见的网页分栏，再投递绑定请求，避免把一次合法的点击降级为无工具草稿。
     if (browserTarget && (browserTarget.tabId !== activeWebTabId || !browserPane?.isConnected)) return
     closeSubView()
     // 页面已加载时立即派发；若启动或重载时错过，插件挂载后自动重试。
-    void window.electronAPI.dshCordis.dispatchToClient({ type: 'COPIS_DSH_NEW_SESSION', requestId, ...(draft !== undefined && { draft }), ...(browserTarget && { browserTarget }) })
+    void window.electronAPI.dshCordis.dispatchToClient({ type: 'COPIS_DSH_NEW_SESSION', requestId, ...(browserTarget && { browserTarget }) })
       .catch((error: unknown) => console.error('[创造模式] 投递新会话请求失败:', error))
   }, [clientGeneration, pendingRequest, closeSubView, status.running, status.url, browserPane, activeWebTabId])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && creationSubView) {
+      if (e.key === 'Escape' && creationSubView && !nativeSettingsOpen) {
         e.preventDefault()
         closeSubView()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [creationSubView, closeSubView])
+  }, [creationSubView, closeSubView, nativeSettingsOpen])
 
   // 4. 监听 DSH 服务状态
   useEffect(() => {
@@ -393,28 +365,6 @@ export function CopisCreationWebView(): React.ReactElement {
       setStarting(true)
       setStartError(null)
 
-      // 已安装的旧版 DSH 也能正常启动，因此必须在读取运行状态前主动检查更新。
-      // 若安装了新版本，先完成原子激活，再停止仍使用旧目录的进程并重新启动。
-      if (window.electronAPI.checkFunctionalModule && window.electronAPI.installFunctionalModule) {
-        const moduleStatus = await window.electronAPI.checkFunctionalModule('dsh')
-        if (shouldInstallDshModule(moduleStatus)) {
-          setInstallingModule(true)
-          setInstallPercentage(0)
-          setInstallProgressText(moduleStatus.installed
-            ? `发现创造模式 v${moduleStatus.availableVersion ?? '新版本'}，正在更新...`
-            : '正在准备安装创造模式模块...')
-          const installed = await window.electronAPI.installFunctionalModule({ name: 'dsh' })
-          if (!installed.installed) {
-            throw new Error(installed.error || '创造模式模块安装未完成，请重试。')
-          }
-
-          const previousRuntime = await window.electronAPI.dshCordis.getStatus()
-          if (previousRuntime.running) await window.electronAPI.dshCordis.stop()
-          setInstallProgressText('创造模式模块已更新，正在启动 Web+...')
-          setInstallPercentage(100)
-        }
-      }
-
       const current = await window.electronAPI.dshCordis.getStatus()
       if (current.running && current.url) {
         setStatus(current)
@@ -444,8 +394,6 @@ export function CopisCreationWebView(): React.ReactElement {
         error: errMsg,
       })
     } finally {
-      setInstallingModule(false)
-      setInstallProgressText(null)
       setStarting(false)
     }
   }, [setStatus])
@@ -457,62 +405,6 @@ export function CopisCreationWebView(): React.ReactElement {
     }
   }, [status.running, status.url, ensureServiceRunning])
 
-  const handleInstallModule = useCallback(async () => {
-    if (!window.electronAPI?.installFunctionalModule) {
-      setStartError('当前客户端未提供模块安装接口，请在设置中查看。')
-      return
-    }
-
-    try {
-      setInstallingModule(true)
-      setInstallPercentage(0)
-      setInstallProgressText('正在准备安装创造模式模块...')
-      setStartError(null)
-
-      const moduleStatus = await window.electronAPI.installFunctionalModule({ name: 'dsh' })
-      if (moduleStatus.installed) {
-        setInstallProgressText('模块安装完成，正在启动创造模式...')
-        setInstallPercentage(100)
-        await ensureServiceRunning()
-      } else {
-        setStartError(moduleStatus.error || '创造模式模块安装未完成，请重试。')
-      }
-    } catch (err) {
-      console.error('[CopisCreationWebView] 安装创造模式模块失败:', err)
-      const errMsg = err instanceof Error ? err.message : String(err)
-      setStartError(`安装创造模式模块失败: ${errMsg}`)
-    } finally {
-      setInstallingModule(false)
-      setInstallProgressText(null)
-    }
-  }, [ensureServiceRunning])
-
-  useEffect(() => {
-    if (!installingModule || !window.electronAPI?.onFunctionalModuleProgress) return
-    const unsubscribe = window.electronAPI.onFunctionalModuleProgress((payload) => {
-      if (payload.name === 'dsh' && payload.phase !== 'error') {
-        setInstallPercentage(Math.round(payload.progress * 100))
-        if (payload.phase === 'manifest') {
-          setInstallProgressText('正在获取模块更新信息...')
-        } else if (payload.phase === 'download') {
-          const percent = payload.totalBytes && payload.downloadedBytes !== undefined
-            ? `（${Math.round(payload.downloadedBytes / payload.totalBytes * 100)}%）`
-            : ''
-          setInstallProgressText(`正在下载创造模式模块${percent}...`)
-        } else if (payload.phase === 'verify') {
-          setInstallProgressText('正在验证模块完整性...')
-        } else if (payload.phase === 'install') {
-          setInstallProgressText(`${payload.detail}。首次安装可能需要几分钟。`)
-        } else if (payload.phase === 'activate') {
-          setInstallProgressText('正在激活创造模式模块...')
-        } else if (payload.phase === 'done') {
-          setInstallProgressText('模块准备就绪，正在启动...')
-        }
-      }
-    })
-    return () => unsubscribe()
-  }, [installingModule])
-
   const handleRetry = useCallback(() => {
     setStartError(null)
     setStarting(true)
@@ -520,10 +412,9 @@ export function CopisCreationWebView(): React.ReactElement {
   }, [ensureServiceRunning])
 
   const isReady = status.running && Boolean(status.url)
-  const isActualError = !isReady && !starting && !installingModule && Boolean(startError || status.error)
+  const isActualError = !isReady && !starting && Boolean(startError || status.error)
   const isLoading = !isReady && !isActualError
   const errorMessage = startError || status.error || ''
-  const isMissingDsh = isDshModuleMissingError(errorMessage)
 
   return (
     <div className="flex flex-col w-full h-full bg-background select-none overflow-hidden relative">
@@ -540,31 +431,12 @@ export function CopisCreationWebView(): React.ReactElement {
               </div>
               <div>
                 <h3 className="text-base font-semibold text-foreground">
-                  {installingModule ? '正在安装创造模式模块' : '正在启动 Copis 创造模式'}
+                  正在启动 Copis 创造模式
                 </h3>
                 <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-                  {installingModule
-                    ? installProgressText || '正在准备安装创造模式模块...'
-                    : '正在启动创造模式服务...'}
+                  正在启动创造模式服务...
                 </p>
               </div>
-              {installingModule && (
-                <div className="flex w-full max-w-xs items-center gap-3">
-                  <div
-                    role="progressbar"
-                    aria-label="创造模式模块安装进度"
-                    aria-valuenow={installPercentage}
-                    aria-valuetext={installProgressText ?? undefined}
-                    className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--creation-ui-primary-background)]"
-                  >
-                    <div
-                      className="h-full rounded-full bg-[var(--creation-ui-primary)] transition-[width] duration-200"
-                      style={{ width: `${installPercentage}%` }}
-                    />
-                  </div>
-                  <span className="w-10 text-right text-xs tabular-nums text-muted-foreground">{installPercentage}%</span>
-                </div>
-              )}
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-6">
@@ -580,17 +452,6 @@ export function CopisCreationWebView(): React.ReactElement {
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
-                {isMissingDsh && (
-                  <Button
-                    variant="default"
-                    size="sm"
-                    onClick={handleInstallModule}
-                    className="titlebar-no-drag bg-[var(--creation-ui-primary)] text-white hover:bg-[var(--creation-ui-primary)]/90 shadow-sm"
-                  >
-                    <Download className="w-3.5 h-3.5 mr-1.5" />
-                    安装创造模式模块
-                  </Button>
-                )}
                 <Button
                   variant="outline"
                   size="sm"
@@ -626,6 +487,7 @@ export function CopisCreationWebView(): React.ReactElement {
             - 设置视图：完全覆盖全屏并隐藏 DSH 原生侧边栏，呈现完整的 Copis 设置面板。 */}
         {creationSubView && (
           <div
+            aria-hidden={nativeSettingsOpen && creationSubView !== 'settings'}
             className={cn(
               'absolute top-0 bottom-0 right-0 z-20 flex flex-col bg-content-area shadow-2xl overflow-hidden animate-in fade-in duration-150',
               creationSubView === 'settings'
@@ -637,25 +499,10 @@ export function CopisCreationWebView(): React.ReactElement {
             }}
           >
             <div className="flex-1 min-h-0 relative">
-              {creationSubView === 'planning' ? (
-                <PlanningView />
-              ) : creationSubView === 'automations' ? (
-                automationFormOpen ? <AutomationFormView /> : <AutomationsListView />
-              ) : creationSubView === 'memory' ? (
-                <MemoryView />
-              ) : creationSubView === 'knowledge' ? (
-                <KnowledgeView />
-              ) : creationSubView === 'expert-team' ? (
-                <ExpertTeamView />
-              ) : creationSubView === 'agent-skills' ? (
-                <AgentSkillsView />
-              ) : creationSubView === 'fund-stock' ? (
-                <FundStockTerminalView />
-              ) : creationSubView === 'group-chat' ? (
-                <DshGroupChatView />
-              ) : creationSubView === 'settings' ? (
-                <CopisWorkingSettingsPanel onClose={closeSubView} />
-              ) : null}
+              {creationSubView === 'knowledge' && <KnowledgeView />}
+              {creationSubView === 'fund-stock' && <FundStockTerminalView />}
+              {creationSubView === 'group-chat' && <DshGroupChatView />}
+              {creationSubView === 'settings' && <CopisWorkingSettingsPanel onClose={closeSubView} />}
             </div>
           </div>
         )}

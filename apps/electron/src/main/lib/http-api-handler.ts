@@ -1483,7 +1483,10 @@ export async function handleHttpApiRequest(
     if (segments[1] === 'mcp' && segments[2] === 'test') {
       return await handleMcpTestRequest(request)
     }
-    if (segments[1] === 'internal' && segments[2] === 'expert-teams') {
+    if (segments[1] === 'internal' && (segments[2] === 'expert-teams' || segments[2] === 'automation')) {
+      throw new HttpApiRequestError('该 Agent 功能已移除', 410, 'feature_removed')
+    }
+    if (false && segments[1] === 'internal' && segments[2] === 'expert-teams') {
       return await handleExpertTeamInternalRequest(request, segments, dependencies)
     }
     if (segments[1] === 'internal' && segments[2] === 'agent') {
@@ -1492,7 +1495,7 @@ export async function handleHttpApiRequest(
     if (segments[1] === 'internal' && segments[2] === 'working-auth') {
       throw new HttpApiRequestError('Working 业务桥已禁用，请通过本机 Rust API 请求', 410, 'working_bridge_disabled')
     }
-    if (segments[1] === 'internal' && segments[2] === 'automation') {
+    if (false && segments[1] === 'internal' && segments[2] === 'automation') {
       return await handleAutomationInternalRequest(request, segments)
     }
     if (segments[1] === 'files') {

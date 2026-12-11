@@ -6,6 +6,11 @@
 
 export type FunctionalModuleName = 'officecli' | 'rust-http-api' | 'python-runtime' | 'dsh' | 'codex-cli' | 'chrome-desktop-cli' | (string & {})
 
+/** DSH 由正式版启动时自动下载，桌面设置不提供 DSH 和旧 Agent / 专业模式组件的手动下载；已有后端入口保留。 */
+export function isDesktopDownloadableModule(name: FunctionalModuleName): boolean {
+  return !['dsh', 'pi-worker', 'pi-web-extension', 'codex-cli'].includes(name)
+}
+
 export type FunctionalModulePlatform = 'darwin' | 'linux' | 'win32'
 
 export type FunctionalModuleArchitecture = 'arm64' | 'x64'

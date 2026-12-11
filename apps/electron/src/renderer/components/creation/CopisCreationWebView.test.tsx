@@ -1,23 +1,18 @@
 import { describe, expect, test } from 'bun:test'
-import { isDshModuleMissingError, shouldInstallDshModule, clampDshSidebarWidth } from './creation-dsh-helper'
+import { isDshModuleMissingError, clampDshSidebarWidth, formatCreationErrorMessage, dshViewportWidth } from './creation-dsh-helper'
 
 describe('CopisCreationWebView 侧边栏宽度与原生视图布局契约', () => {
-  test('Given 已安装旧版 DSH When 进入创造模式检查到更新 Then 先安装新版再启动 Web+', () => {
+  test('Given 启动时自动准备 DSH When 进入创造模式或运行时缺失 Then 直接启动且不提供模块下载入口', () => {
     const { readFileSync } = require('node:fs')
     const { join } = require('node:path')
     const viewSource = readFileSync(join(__dirname, 'CopisCreationWebView.tsx'), 'utf8')
-
-    expect(shouldInstallDshModule({ installed: true, updateAvailable: true })).toBe(true)
-    expect(shouldInstallDshModule({ installed: false, updateAvailable: false })).toBe(true)
-    expect(shouldInstallDshModule({ installed: true, updateAvailable: false })).toBe(false)
-
-    const checkIndex = viewSource.indexOf("checkFunctionalModule('dsh')")
-    const installIndex = viewSource.indexOf("installFunctionalModule({ name: 'dsh' })")
-    const runtimeIndex = viewSource.indexOf('dshCordis.getStatus()', installIndex)
-    expect(checkIndex).toBeGreaterThan(-1)
-    expect(installIndex).toBeGreaterThan(checkIndex)
-    expect(runtimeIndex).toBeGreaterThan(installIndex)
-    expect(viewSource).toContain('if (previousRuntime.running) await window.electronAPI.dshCordis.stop()')
+    expect(viewSource).toContain('dshCordis.getStatus()')
+    expect(viewSource).toContain('dshCordis.start()')
+    expect(viewSource).not.toContain('checkFunctionalModule')
+    expect(viewSource).not.toContain('installFunctionalModule')
+    expect(viewSource).not.toContain('安装创造模式模块')
+    expect(formatCreationErrorMessage('未找到已激活的创造模式运行时，请检查功能模块安装状态'))
+      .toBe('创造模式运行时未就绪，请重启 Copis 以自动下载，或检查本地开发环境。')
   })
 
   test('Given 侧边栏宽度最小限制 When 检查安全展开下限 Then 恒定不低于 264px 避免误折叠', () => {
@@ -30,23 +25,14 @@ describe('CopisCreationWebView 侧边栏宽度与原生视图布局契约', () =
     expect(clampSidebarWidth(320)).toBe(320)
   })
 
-  test('Given 打开了 Copis 子功能视图 When 计算原生 WebContentsView 宽度 Then 原生视口保持展开宽度且不超过容器总宽', () => {
-    const calculateBoundsWidth = (
-      hasSubView: boolean,
-      dshSidebarWidth: number,
-      containerWidth: number,
-    ) => {
-      const effectiveSidebarWidth = Math.max(264, dshSidebarWidth)
-      return hasSubView ? Math.min(effectiveSidebarWidth, containerWidth) : containerWidth
-    }
-
-    // 默认全屏聊天会话
-    expect(calculateBoundsWidth(false, 280, 1200)).toBe(1200)
-
-    // 打开日程表/定时任务等子功能：即使侧栏上报 56px，也锁定为展开宽度 264px，绝不折叠
-    expect(calculateBoundsWidth(true, 56, 1200)).toBe(264)
-    expect(calculateBoundsWidth(true, 280, 1200)).toBe(280)
-    expect(calculateBoundsWidth(true, 300, 1200)).toBe(300)
+  test('Copis 子功能保留侧栏；原生设置打开时使用整个宿主宽度，关闭恢复，Copis 设置本身仍隐藏原生视图', () => {
+    expect(dshViewportWidth(1200, 280, 'group-chat', false)).toBe(280)
+    expect(dshViewportWidth(1200, 280, 'group-chat', true)).toBe(1200)
+    expect(dshViewportWidth(850, 280, 'group-chat', true)).toBe(850)
+    expect(dshViewportWidth(850, 280, 'group-chat', false)).toBe(280)
+    expect(dshViewportWidth(1200, 280, 'settings', true)).toBe(0)
+    expect(dshViewportWidth(1200, 56, 'planning', false)).toBe(264)
+    expect(dshViewportWidth(1200, 280, null, false)).toBe(1200)
   })
 
   test('Given 打开了 Copis 子功能视图 When 计算右侧功能面板 left offset Then 偏移量不低于 264px 避免遮挡侧栏菜单', () => {
@@ -266,13 +252,13 @@ describe('CopisCreationWebView 侧边栏宽度与原生视图布局契约', () =
     expect(preloadSource).toContain('border: none !important;')
   })
 
-  test('Given 创造模式菜单 When 检查 preload 契约 Then 固定偏好通过本地设置持久化且不注入旧隐藏按钮', () => {
+  test('Given 创造模式菜单 When 检查 preload 契约 Then 不读写旧固定偏好且不注入旧隐藏按钮', () => {
     const { readFileSync } = require('node:fs')
     const { join } = require('node:path')
     const preloadSource = readFileSync(join(__dirname, '../../../preload/dsh-bridge-preload.ts'), 'utf8')
-    expect(preloadSource).toContain('getPinnedMenuItems:')
-    expect(preloadSource).toContain('setPinnedMenuItems:')
-    expect(preloadSource).toContain('pinnedDshSidebarMenuItems:')
+    expect(preloadSource).not.toContain('getPinnedMenuItems:')
+    expect(preloadSource).not.toContain('setPinnedMenuItems:')
+    expect(preloadSource).not.toContain('pinnedDshSidebarMenuItems:')
     expect(preloadSource).not.toContain('.copis-dsh-menu-hide-btn')
     expect(preloadSource).not.toContain('data-copis-hidden')
   })
@@ -383,18 +369,6 @@ describe('CopisCreationWebView 侧边栏宽度与原生视图布局契约', () =
     expect(isDshModuleMissingError('端口 53080 已被占用')).toBe(false)
     expect(isDshModuleMissingError(null)).toBe(false)
     expect(isDshModuleMissingError(undefined)).toBe(false)
-  })
-
-  test('Given 未安装 dsh 模块报错 When 检查按钮渲染契约 Then 包含安装创造模式模块按钮与安装交互', () => {
-    const { readFileSync } = require('node:fs')
-    const { join } = require('node:path')
-    const viewSource = readFileSync(join(__dirname, 'CopisCreationWebView.tsx'), 'utf8')
-
-    // 1. 包含判定方法与按钮文案
-    expect(viewSource).toContain('isMissingDsh && (')
-    expect(viewSource).toContain('安装创造模式模块')
-    expect(viewSource).toContain('handleInstallModule')
-    expect(viewSource).toContain("installFunctionalModule({ name: 'dsh' })")
   })
 
   test('Given 创造模式 DSH 预加载样式 When 检查会话列表项样式 Then 会话列表项背景色与条目留出左侧间距', () => {

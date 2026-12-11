@@ -996,12 +996,7 @@ export async function buildPiBuiltinTools(
     }
   }
 
-  // 任务/日程使用 Pi native customTools。
-  try {
-    tools.push(...buildPlanningTools(sdk, ctx))
-  } catch (error) {
-    console.error('[Pi 桥接] 注入任务/日程工具失败:', error)
-  }
+  // 日程表与定时任务已移除，不再向 Pi 注入相关工具。
 
   // collaboration 桥接
   const collaborationAvailable = isBuiltinMcpUserEnabled('collaboration') &&
@@ -1026,22 +1021,8 @@ export async function buildPiBuiltinTools(
   }
 
   // 专家团队只能由与用户对话的主 Agent 主动调度；delegation/automation 子会话不可见。
-  const expertTeamAvailable = (ctx.triggeredBy ?? 'user') === 'user' &&
-    !!ctx.workspaceId && !!ctx.workspaceSlug
-  if (expertTeamAvailable) {
-    try {
-      tools.push(...buildExpertTeamTools(sdk, {
-        sessionId: ctx.sessionId,
-        channelId: ctx.channelId,
-        modelId: ctx.modelId,
-        workspaceId: ctx.workspaceId,
-        workspaceSlug: ctx.workspaceSlug,
-        triggeredBy: ctx.triggeredBy,
-      }))
-    } catch (error) {
-      console.error('[Pi 桥接] 注入专家团队工具失败:', error)
-    }
-  }
+  const expertTeamAvailable = false
+
 
   // 视觉助手仅在明确不支持视觉的 DeepSeek V4 用户会话中按需出现。
   try {

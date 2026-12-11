@@ -1,5 +1,5 @@
 import { ipcMain, BrowserWindow, app } from 'electron'
-import { IPC_CHANNELS, ENVIRONMENT_IPC_CHANNELS, FUNCTIONAL_MODULE_IPC_CHANNELS, PROXY_IPC_CHANNELS } from '@copis/shared'
+import { IPC_CHANNELS, ENVIRONMENT_IPC_CHANNELS, FUNCTIONAL_MODULE_IPC_CHANNELS, PROXY_IPC_CHANNELS, isDesktopDownloadableModule } from '@copis/shared'
 import type { AppInfo, RuntimeStatus, EnvironmentCheckResult, FunctionalModuleInstallInput, FunctionalModuleProgressPayload, FunctionalModuleStartupProgressPayload, FunctionalModuleStatus, ProxyConfig, SystemProxyDetectResult } from '@copis/shared'
 import { getRuntimeStatus, reinitializeRuntime } from '../lib/runtime-init'
 import { updateSettings } from '../lib/settings-service'
@@ -68,6 +68,7 @@ export function registerRuntimeServicesIpcHandlers(): void {
     FUNCTIONAL_MODULE_IPC_CHANNELS.CHECK,
     async (_event, name: string): Promise<FunctionalModuleStatus> => {
       if (typeof name !== 'string' || !name.trim()) throw new Error('功能模块名称不正确')
+      if (!isDesktopDownloadableModule(name)) throw new Error('当前版本不提供手动下载')
       return checkFunctionalModule(name)
     },
   )
@@ -78,6 +79,7 @@ export function registerRuntimeServicesIpcHandlers(): void {
       if (!input || typeof input.name !== 'string' || !input.name.trim()) {
         throw new Error('功能模块安装参数不正确')
       }
+      if (!isDesktopDownloadableModule(input.name)) throw new Error('当前版本不提供手动下载')
       const window = BrowserWindow.fromWebContents(event.sender)
       const onProgress = (payload: FunctionalModuleProgressPayload): void => {
         if (window && !window.isDestroyed()) {

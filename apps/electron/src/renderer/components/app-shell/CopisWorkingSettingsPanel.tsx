@@ -95,46 +95,16 @@ export const WORKING_SETTINGS_MENU: readonly WorkingSettingsMenuItem[] = [
     icon: SlidersHorizontal,
   },
   {
-    id: 'messages',
-    label: 'App 连接器',
-    description: '选择 Copis 工作消息的接收渠道并查看绑定状态。',
-    icon: MessageSquare,
-  },
-  {
     id: 'orders',
     label: '我的订单',
     description: '查看钻石充值和 VIP 升级订单。',
     icon: ClipboardList,
   },
   {
-    id: 'voice-input',
-    label: '语音输入',
-    description: '管理麦克风权限、语音服务和全局语音输入行为。',
-    icon: Mic,
-  },
-  {
-    id: 'migration',
-    label: '数据迁移',
-    description: '导入或导出 Copis 工作区、Skills 和 MCP 配置。',
-    icon: HardDriveDownload,
-  },
-  {
-    id: 'storage',
-    label: '磁盘管理',
-    description: '查看本地占用并清理临时文件和历史数据。',
-    icon: HardDrive,
-  },
-  {
     id: 'appearance',
     label: '外观设置',
     description: '调整主题、界面风格、字体、预览和应用图标。',
     icon: Palette,
-  },
-  {
-    id: 'menu-management',
-    label: '菜单管理',
-    description: '管理左侧边栏导航菜单项的显示与隐藏。',
-    icon: LayoutList,
   },
   {
     id: 'passwords',
@@ -155,6 +125,15 @@ export const WORKING_SETTINGS_MENU: readonly WorkingSettingsMenuItem[] = [
     icon: MessageSquare,
   },
 ] as const
+
+// 这些页面不再出现在设置菜单中，但保留内部跳转能力（例如语音按钮的「去设置」）。
+const HIDDEN_WORKING_SETTINGS_SECTIONS: Partial<Record<WorkingSettingsMenuId, Omit<WorkingSettingsMenuItem, 'id'>>> = {
+  messages: { label: 'App 连接器', description: '选择 Copis 工作消息的接收渠道并查看绑定状态。', icon: MessageSquare },
+  'menu-management': { label: '菜单管理', description: '管理左侧边栏导航菜单项的显示与隐藏。', icon: LayoutList },
+  'voice-input': { label: '语音输入', description: '管理麦克风权限、语音服务和全局语音输入行为。', icon: Mic },
+  migration: { label: '数据迁移', description: '导入或导出 Copis 工作区、Skills 和 MCP 配置。', icon: HardDriveDownload },
+  storage: { label: '磁盘管理', description: '查看本地占用并清理临时文件和历史数据。', icon: HardDrive },
+}
 
 interface CopisWorkingSettingsPanelProps {
   onClose: () => void
@@ -181,7 +160,9 @@ export function CopisWorkingSettingsPanel({ onClose }: CopisWorkingSettingsPanel
 
   const user = settings?.user ?? authState?.user
   const isVip = settings?.vip?.isVip ?? user?.isVip === true
-  const activeSectionDefinition = WORKING_SETTINGS_MENU.find((item) => item.id === activeSection) ?? WORKING_SETTINGS_MENU[0]!
+  const activeSectionDefinition = WORKING_SETTINGS_MENU.find((item) => item.id === activeSection)
+    ?? HIDDEN_WORKING_SETTINGS_SECTIONS[activeSection]
+    ?? WORKING_SETTINGS_MENU[0]!
   const ActiveIcon = activeSectionDefinition.icon
 
   const loadSettings = React.useCallback(async (): Promise<void> => {

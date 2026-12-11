@@ -208,3 +208,12 @@ describe('功能模块发布边界', () => {
     expect(prepareCodexCliScript).toContain('CODEX_CLI_VERSION')
   })
 })
+
+test('桌面安装包不携带 DSH 归档，正式启动先准备独立 DSH，再启动 Rust 服务', () => {
+  expect(electronBuilder).not.toMatch(/(?:from:|to:)\s*(?:resources\/dsh(?:\/|\s)|bundled-dsh)/)
+  expect(electronBuilder).not.toContain('bundle-dsh-after-pack')
+  const main = readFileSync(join(repoRoot,'apps/electron/src/main/index.ts'),'utf8')
+  const startup = main.slice(main.indexOf('async function bootstrap()'))
+  expect(startup.indexOf('await ensureDshStartupRuntime(')).toBeGreaterThan(0)
+  expect(startup.indexOf('await ensureDshStartupRuntime(')).toBeLessThan(startup.indexOf('await ensureRustHttpApiServerReady()'))
+})

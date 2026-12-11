@@ -12,8 +12,9 @@ import type {
   FunctionalModuleProgressPayload,
   FunctionalModuleStatus,
 } from '@copis/shared'
-import { isChromeDesktopComponentMetadata } from '@copis/shared'
+import { isChromeDesktopComponentMetadata, isDesktopDownloadableModule } from '@copis/shared'
 import { inspectChromeDesktopComponent } from './chrome-desktop-component-client-runtime'
+import { isCompleteDshVersion } from './dsh-client-runtime-validation'
 import { getFunctionalModulesDir } from './config-paths'
 import { FunctionalModuleNotPublishedError, getFunctionalModuleManifestUrl, parseFunctionalModuleManifest } from './functional-module-manifest'
 import {
@@ -37,11 +38,11 @@ const MODULE_DEFINITIONS: readonly FunctionalModuleDefinition[] = [
   { name: 'node-runtime', displayName: 'Node.js 运行环境', required: true },
   { name: 'rust-http-api', displayName: '系统核心模块', required: true },
   { name: 'officecli', displayName: 'Office 文档支持', required: false },
-  { name: 'alipay-bot', displayName: '支付宝智能体 CLI', required: true },
+  { name: 'alipay-bot', displayName: '支付宝智能体 CLI', required: false },
   { name: 'playwright-core', displayName: '浏览器自动化内核', required: true },
   { name: 'python-runtime', displayName: 'Python 3.12 运行环境', required: true },
   { name: 'agently-cli', displayName: 'Agent QQ 邮箱 CLI', required: false },
-  { name: 'dsh', displayName: '创造模式', required: false },
+  { name: 'dsh', displayName: '创造模式', required: true },
   { name: 'chrome-desktop-cli', displayName: 'MCC · Chrome 桌面自动化', required: false, platforms: ['darwin'] },
   { name: 'codex-cli', displayName: '专业模式', required: false },
   { name: 'pi-worker', displayName: 'Pi Worker 与 Copis CLI', required: false },
@@ -108,7 +109,7 @@ export function getFunctionalModuleStatuses(
   rootDir = getFunctionalModulesDir(),
   platform: FunctionalModulePlatform = normalizePlatform(process.platform),
 ): FunctionalModuleStatus[] {
-  return MODULE_DEFINITIONS.filter(definition => !definition.platforms || definition.platforms.includes(platform)).map((definition) => getFunctionalModuleStatus(definition.name, rootDir))
+  return MODULE_DEFINITIONS.filter(definition => isDesktopDownloadableModule(definition.name) && (!definition.platforms || definition.platforms.includes(platform))).map((definition) => getFunctionalModuleStatus(definition.name, rootDir))
 }
 
 export function getFunctionalModuleStatus(
@@ -213,7 +214,8 @@ function ensureRequiredArtifact(
   artifact: FunctionalModuleArtifact,
   arch: FunctionalModuleArchitecture,
 ): FunctionalModuleArtifact {
-  if (definition.required && !artifact.required) {
+  // DSH 原为可选模块；旧清单的 RC2 归档仍可用于启动，但本地按必需组件记录。
+  if (definition.required && !artifact.required && definition.name !== 'dsh') {
     throw new Error(`${definition.displayName} 必须是必选模块`)
   }
   if (definition.name === 'chrome-desktop-cli') {
@@ -223,7 +225,7 @@ function ensureRequiredArtifact(
       throw new Error('Chrome 模块必须使用对应版本和架构的 macOS 可选归档与顶层入口')
     }
   }
-  // 启动依赖由当前客户端定义；旧清单可能将 OfficeCLI 和邮箱工具标为必选。
+  // 启动依赖由当前客户端定义；旧清单可能将 OfficeCLI、支付宝智能体 CLI 和邮箱工具标为必选。
   return { ...artifact, required: definition.required }
 }
 
@@ -359,7 +361,7 @@ async function prepareFunctionalModuleInner(
         progress: 0.84 + fraction * 0.09,
         version: artifact.version,
       })
-      : undefined)
+      : undefined, input.name === 'dsh' && artifact.format === 'tar.gz' ? dir => isCompleteDshVersion(dir, artifact.version) : undefined)
     const prepared = { artifact, packageInfo, versionDir }
     await validateChromeDesktopModule(prepared)
     return prepared

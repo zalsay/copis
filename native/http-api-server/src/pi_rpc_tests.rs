@@ -175,24 +175,21 @@ fn stale_a_stop_and_finish_cannot_revoke_or_remove_same_session_worker_b() {
         )
         .unwrap();
     let file_token_a = run_a.control.file_api_token.clone();
-    let worker_token_a = run_a.control.worker_capability_token.clone().unwrap();
+
     assert!(manager
         .reserve_startup_for(session_id, Some("duplicate-run".to_string()))
         .is_err());
     assert!(manager
         .file_policies
         .contains_worker_token(session_id, &file_token_a));
-    assert!(
-        super::super::automation::worker_automation_context(session_id, &worker_token_a).is_ok()
-    );
+
 
     let stopped_a = manager.stop_owned(session_id, Some("run-a")).unwrap();
     let active_after_stop_a = manager.is_active(session_id);
     let file_a_revoked = !manager
         .file_policies
         .contains_worker_token(session_id, &file_token_a);
-    let automation_a_revoked =
-        super::super::automation::worker_automation_context(session_id, &worker_token_a).is_err();
+
 
     let reservation_b = manager
         .reserve_startup_for(session_id, Some("run-b".to_string()))
@@ -205,9 +202,9 @@ fn stale_a_stop_and_finish_cannot_revoke_or_remove_same_session_worker_b() {
         )
         .unwrap();
     let file_token_b = run_b.control.file_api_token.clone();
-    let worker_token_b = run_b.control.worker_capability_token.clone().unwrap();
+
     assert_ne!(file_token_a, file_token_b);
-    assert_ne!(worker_token_a, worker_token_b);
+
 
     let stale_stop_a = !manager.stop_owned(session_id, Some("run-a")).unwrap();
     manager.finish(run_a);
@@ -216,26 +213,24 @@ fn stale_a_stop_and_finish_cannot_revoke_or_remove_same_session_worker_b() {
     let file_b_retained = manager
         .file_policies
         .contains_worker_token(session_id, &file_token_b);
-    let automation_b_retained =
-        super::super::automation::worker_automation_context(session_id, &worker_token_b).is_ok();
+
 
     let stopped_b = manager.stop_owned(session_id, Some("run-b")).unwrap();
     let file_b_revoked = !manager
         .file_policies
         .contains_worker_token(session_id, &file_token_b);
-    let automation_b_revoked =
-        super::super::automation::worker_automation_context(session_id, &worker_token_b).is_err();
+
     manager.finish(run_b);
     fs::remove_dir_all(root).unwrap();
 
     assert!(stopped_a);
     assert!(!active_after_stop_a);
-    assert!(file_a_revoked && automation_a_revoked);
+    assert!(file_a_revoked);
     assert!(stale_stop_a);
     assert!(active_after_finish_a);
-    assert!(file_b_retained && automation_b_retained);
+    assert!(file_b_retained);
     assert!(stopped_b);
-    assert!(file_b_revoked && automation_b_revoked);
+    assert!(file_b_revoked);
 }
 
 #[cfg(unix)]

@@ -34,6 +34,7 @@ import {
   getStartupModuleDetail,
   getStartupModuleRowsForMode,
   getStartupPhaseLabel,
+  normalizeStartupErrorMessage,
 } from './functional-module-startup-ui'
 
 interface FunctionalModuleUpdateGateProps {
@@ -110,16 +111,17 @@ export function FunctionalModuleUpdateGate({ children }: FunctionalModuleUpdateG
     setClientUpdateDismissed(false)
     setReleased(false)
     setStartup({ ...INITIAL_PROGRESS, error: null })
-    setBusy({ 'node-runtime': true, 'officecli': true, 'alipay-bot': true, 'rust-http-api': true, 'playwright-core': true, 'python-runtime': true })
+    setBusy({ 'node-runtime': true, 'rust-http-api': true, 'playwright-core': true, 'python-runtime': true })
     try {
       const nextStatuses = await window.electronAPI.ensureRequiredFunctionalModules()
       setStatuses((current) => mergeLocalFunctionalModuleStatuses(current, nextStatuses))
-      setBusy({ 'node-runtime': false, 'officecli': false, 'alipay-bot': false, 'rust-http-api': false, 'playwright-core': false, 'python-runtime': false })
+      setBusy({ 'node-runtime': false, 'rust-http-api': false, 'playwright-core': false, 'python-runtime': false })
       setStartup({ phase: 'ready', detail: '本地服务运行正常', progress: 1, error: null })
       window.setTimeout(() => setReleased(true), 260)
     } catch (error) {
-      const message = error instanceof Error ? error.message : '必要组件准备失败，请重试'
-      setBusy({ 'node-runtime': false, 'officecli': false, 'alipay-bot': false, 'rust-http-api': false, 'playwright-core': false, 'python-runtime': false })
+      const rawMessage = error instanceof Error ? error.message : '必要组件准备失败，请重试'
+      const message = normalizeStartupErrorMessage(rawMessage) || '必要组件准备失败，请重试'
+      setBusy({ 'node-runtime': false, 'rust-http-api': false, 'playwright-core': false, 'python-runtime': false })
       setStartup((current) => ({
         ...current,
         phase: 'error',
@@ -304,7 +306,7 @@ export function FunctionalModuleUpdateGate({ children }: FunctionalModuleUpdateG
   }, [clientUpdateDialog, isAvailable, isChecking, isDownloaded, isDownloading, onlineUpdateAvailable, progressPercent, updateStatus.error, updateStatus.status, updateStatus.version])
 
   const activeModule = startup.activeModule
-  const bytes = activeModule === 'rust-http-api' || activeModule === 'officecli' || activeModule === 'alipay-bot' || activeModule === 'playwright-core' || activeModule === 'python-runtime'
+  const bytes = activeModule === 'rust-http-api' || activeModule === 'node-runtime' || activeModule === 'playwright-core' || activeModule === 'python-runtime'
     ? `${formatStartupBytes(startup.downloadedBytes)}${startup.totalBytes ? ` / ${formatStartupBytes(startup.totalBytes)}` : ''}`
     : ''
 

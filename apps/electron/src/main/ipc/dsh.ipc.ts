@@ -56,7 +56,7 @@ export function registerDshIpcHandlers(): void {
       const { getMainWindow } = await import('../index')
       const main = getMainWindow()
       if (main && !main.isDestroyed() && main.webContents === event.sender && event.senderFrame === event.sender.mainFrame) {
-        dshBrowserToolBridge.setPaneVisible(bounds?.browserPane === true && bounds.visible === true && bounds.width > 0 && bounds.height > 0)
+        dshBrowserToolBridge.setPaneVisible(bounds?.browserPane === true && bounds.width > 0 && bounds.height > 0)
       }
       if (url) {
         ensureDshView(url)
@@ -70,7 +70,7 @@ export function registerDshIpcHandlers(): void {
     DSH_CORDIS_IPC_CHANNELS.DISPATCH_EVENT_TO_CLIENT,
     async (event, payload: unknown) => {
       if (payload && typeof payload === 'object' && 'type' in payload && (payload.type === 'COPIS_SHARED_ROOM_SIDEBAR'
-        || (payload.type === 'COPIS_DSH_NEW_SESSION' && 'draft' in payload))) {
+        || (payload.type === 'COPIS_DSH_NEW_SESSION' && 'browserTarget' in payload))) {
         const { getMainWindow } = await import('../index')
         const main = getMainWindow(), url = getDshCordisStatus().url
         if (!url || !main || main.isDestroyed() || main.webContents !== event.sender || event.senderFrame !== event.sender.mainFrame) return false
@@ -148,6 +148,7 @@ export function registerDshIpcHandlers(): void {
   ipcMain.on(
     DSH_CORDIS_IPC_CHANNELS.CLIENT_EVENT,
     (event, clientEvent: DshClientEvent) => {
+      if (clientEvent?.type === 'COPIS_DSH_NATIVE_SETTINGS' && (!isDshMainFrame(event) || typeof clientEvent.open !== 'boolean')) return
       if (clientEvent?.type === 'COPIS_NAVIGATE' && clientEvent.view === 'group-chat' && !isDshMainFrame(event)) return
       if (clientEvent?.type === 'COPIS_DSH_SESSION_COMPLETED' || clientEvent?.type === 'COPIS_DSH_SESSION_VIEWED') {
         if (!isDshMainFrame(event) || typeof clientEvent.sessionId !== 'string' || !clientEvent.sessionId.trim() || clientEvent.sessionId.length > 256) return

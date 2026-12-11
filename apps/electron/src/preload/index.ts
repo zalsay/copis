@@ -313,7 +313,6 @@ export interface ElectronAPI {
 
   // ===== 内嵌 Chromium 网页页签 =====
   webTabs: {
-    readConversationContext: (target: NavigateWebTabInput) => Promise<import('@copis/shared').WebPageConversationContext>
     /** 获取网页页签快照。 */
     list: () => Promise<WebTabsSnapshot>
     /** 创建并默认激活网页页签。 */
@@ -1498,7 +1497,6 @@ const electronAPI: ElectronAPI = {
 
   // 内嵌 Chromium 网页页签
   webTabs: {
-    readConversationContext: (target: NavigateWebTabInput) => ipcRenderer.invoke(WEB_IPC_CHANNELS.READ_CONVERSATION_CONTEXT, target),
     list: () => ipcRenderer.invoke(WEB_IPC_CHANNELS.LIST) as Promise<WebTabsSnapshot>,
     create: (input?: CreateWebTabInput) => ipcRenderer.invoke(WEB_IPC_CHANNELS.CREATE, input) as Promise<WebTabsSnapshot>,
     activate: (tabId: string | null) => ipcRenderer.invoke(WEB_IPC_CHANNELS.ACTIVATE, tabId) as Promise<WebTabsSnapshot>,

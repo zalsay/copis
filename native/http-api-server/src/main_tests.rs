@@ -5,19 +5,18 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use super::automation::WorkerAutomationContext;
 use super::pi_rpc::{
     format_sse_event, is_agent_messages_route, is_agent_queue_route, is_agent_status_route,
     is_agent_stop_route, is_agent_workers_status_route, is_agent_workers_stop_all_route,
     parse_worker_frame, sse_headers,
 };
 use super::{
-    append_recording_line, bind_automation_create_input, build_prepare_body, decode_hex,
+    append_recording_line, build_prepare_body, decode_hex,
     encode_hex, ensure_internal_success_with_body, find_subslice, handle_connection,
     handle_internal_agent_permission, handle_internal_recording_request, is_allowed_origin,
     is_internal_agent_alipay_bot_path, is_internal_agent_shell_path, is_internal_path,
     is_internal_token_valid, is_private_auth_bridge_path, is_safe_path_component,
-    is_skill_market_path, is_vite_dev_origin, is_web_route_authorized, is_working_payment_path,
+    is_vite_dev_origin, is_web_route_authorized, is_working_payment_path,
     is_workspace_dev_route, parse_internal_recording_route, recording_marker, Bridge,
     BridgeResponse, HttpRequest,
 };
@@ -113,6 +112,29 @@ fn legacy_chatroom_http_routes_are_retired_with_not_found() {
         );
         assert!(bridge.request_records.lock().unwrap().is_empty());
     }
+}
+
+#[test]
+fn retired_copis_features_have_no_http_entry_points() {
+    for (method, path) in [
+        ("GET", "/api/automations"),
+        ("POST", "/api/internal/agent/automation-tool"),
+        ("POST", "/api/internal/automation/prepare"),
+        ("GET", "/api/expert-teams/schemas"),
+        ("POST", "/api/internal/expert-teams/runs/x/start"),
+        ("GET", "/api/working/skill-market"),
+    ] {
+        let bridge = Arc::new(Bridge::new());
+        let response = run_handle_connection(HttpRequest {
+            method: method.into(), target: path.into(), headers: HashMap::new(), body: Vec::new(),
+        }, Arc::clone(&bridge));
+        assert!(response.starts_with("HTTP/1.1 404 Not Found"), "{path}: {response}");
+        assert!(bridge.request_records.lock().unwrap().is_empty());
+    }
+    let response = run_handle_connection(HttpRequest {
+        method: "GET".into(), target: "/api/memory".into(), headers: HashMap::new(), body: Vec::new(),
+    }, Arc::new(Bridge::new()));
+    assert!(response.starts_with("HTTP/1.1 200 OK"), "知识库依赖的 memory API 不可移除: {response}");
 }
 
 fn launch_agent_stream_barrier(
@@ -358,9 +380,6 @@ fn run_handle_connection(request: HttpRequest, bridge: Arc<Bridge>) -> String {
     let workers = Arc::new(super::pi_rpc::PiWorkerManager::new());
     let memory_store =
         Arc::new(super::memory::MemoryStore::open(directory.join("memory")).unwrap());
-    let expert_team_store = Arc::new(
-        super::expert_teams::ExpertTeamStore::open(directory.join("expert-teams")).unwrap(),
-    );
     let skill_market_state = Arc::new(super::skill_market::SkillMarketState::new(None));
     let payment_project_root = directory.join("payment-workspace");
     let payment_project = payment_project_root.join("project");
@@ -390,14 +409,6 @@ fn run_handle_connection(request: HttpRequest, bridge: Arc<Bridge>) -> String {
     let workspace_skills_store = Arc::new(super::workspace_skills::WorkspaceSkillsStore::open(
         directory.join("skills"),
     ));
-    let automation_store = Arc::new(super::automation::AutomationStore::open(
-        directory.join("automations"),
-    ));
-    let automation_scheduler = Arc::new(super::automation_scheduler::AutomationScheduler::new(
-        Arc::clone(&automation_store),
-        Arc::clone(&bridge),
-        Arc::clone(&workers),
-    ));
     let server = thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();
         handle_connection(
@@ -406,15 +417,15 @@ fn run_handle_connection(request: HttpRequest, bridge: Arc<Bridge>) -> String {
             None,
             workers,
             memory_store,
-            expert_team_store,
+
             skill_market_state,
             working_payment_state,
             payment_workspace,
             workspace_mcp_store,
             workspace_dev_store,
             workspace_skills_store,
-            automation_store,
-            automation_scheduler,
+
+
         );
     });
     let mut client = std::net::TcpStream::connect(address).unwrap();
@@ -436,38 +447,6 @@ fn run_handle_connection(request: HttpRequest, bridge: Arc<Bridge>) -> String {
     server.join().unwrap();
     let _ = std::fs::remove_dir_all(&directory);
     response
-}
-
-#[test]
-fn given_daily_tool_payload_without_protected_fields_when_binding_then_capability_context_is_used()
-{
-    let input = serde_json::json!({
-        "name": "每日检查钻石余额",
-        "prompt": "提醒用户：请检查 Copis 钻石余额。",
-        "scheduleType": "daily",
-        "timeOfDay": "08:00",
-        "channelId": "forged-channel",
-        "workspaceId": "forged-workspace"
-    });
-    let context = WorkerAutomationContext {
-        triggered_by: "user".to_string(),
-        channel_id: "capability-channel".to_string(),
-        model_id: Some("capability-model".to_string()),
-        workspace_id: Some("capability-workspace".to_string()),
-        source_automation_id: None,
-    };
-
-    let created = bind_automation_create_input(input, &context, "session-1").unwrap();
-
-    assert_eq!(created.schedule_type, "daily");
-    assert_eq!(created.time_of_day.as_deref(), Some("08:00"));
-    assert_eq!(created.channel_id, "capability-channel");
-    assert_eq!(created.model_id.as_deref(), Some("capability-model"));
-    assert_eq!(
-        created.workspace_id.as_deref(),
-        Some("capability-workspace")
-    );
-    assert_eq!(created.source_session_id.as_deref(), Some("session-1"));
 }
 
 #[test]
@@ -964,9 +943,6 @@ fn slow_connection_is_closed_by_read_timeout() {
     let workers = Arc::new(super::pi_rpc::PiWorkerManager::new());
     let memory_store =
         Arc::new(super::memory::MemoryStore::open(directory.join("memory")).unwrap());
-    let expert_team_store = Arc::new(
-        super::expert_teams::ExpertTeamStore::open(directory.join("expert-teams")).unwrap(),
-    );
     let skill_market_state = Arc::new(super::skill_market::SkillMarketState::new(None));
     let payment_project_root = directory.join("payment-workspace");
     let payment_project = payment_project_root.join("project");
@@ -996,14 +972,6 @@ fn slow_connection_is_closed_by_read_timeout() {
     let workspace_skills_store = Arc::new(super::workspace_skills::WorkspaceSkillsStore::open(
         directory.join("skills"),
     ));
-    let automation_store = Arc::new(super::automation::AutomationStore::open(
-        directory.join("automations"),
-    ));
-    let automation_scheduler = Arc::new(super::automation_scheduler::AutomationScheduler::new(
-        Arc::clone(&automation_store),
-        Arc::clone(&bridge),
-        Arc::clone(&workers),
-    ));
 
     let server = thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();
@@ -1013,15 +981,15 @@ fn slow_connection_is_closed_by_read_timeout() {
             None,
             workers,
             memory_store,
-            expert_team_store,
+
             skill_market_state,
             working_payment_state,
             payment_workspace,
             workspace_mcp_store,
             workspace_dev_store,
             workspace_skills_store,
-            automation_store,
-            automation_scheduler,
+
+
         );
     });
     let mut client = std::net::TcpStream::connect(address).unwrap();
@@ -1124,13 +1092,6 @@ fn recognizes_only_pi_worker_lifecycle_routes() {
         "GET",
         "/api/agent/workers/stop-all"
     ));
-}
-
-#[test]
-fn recognizes_skill_market_routes_as_rust_owned_routes() {
-    assert!(is_skill_market_path("/api/working/skill-market"));
-    assert!(is_skill_market_path("/api/working/skill-market/12/install"));
-    assert!(!is_skill_market_path("/api/working/skill-markets"));
 }
 
 #[test]

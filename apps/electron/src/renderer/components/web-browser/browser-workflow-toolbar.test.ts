@@ -29,9 +29,10 @@ function status(state: BrowserWorkflowStatus['state'], run = false): BrowserWork
 }
 
 describe('网页工具栏接入与旧 Browser Workflow 策略', () => {
-  test('网页工具栏的 Copis 图标只接 DSH 草稿与原生面板，不调用旧网页 Agent', () => {
-    expect(webBrowserSurfaceSource).toContain('webTabs.readConversationContext(target)')
-    expect(webBrowserSurfaceSource).toContain('store.set(requestDshNewSessionAtom, createBrowserDshDraft(page), target)')
+  test('网页工具栏的 Copis 图标只传页签目标，不读取正文、不预填 DSH 提示词', () => {
+    expect(webBrowserSurfaceSource).not.toContain('readConversationContext')
+    expect(webBrowserSurfaceSource).not.toContain('createBrowserDshDraft')
+    expect(webBrowserSurfaceSource).toContain('store.set(requestDshNewSessionAtom, target)')
     expect(webBrowserSurfaceSource).toContain('<BrowserDshChatPane')
     expect(webBrowserSurfaceSource).not.toContain('window.electronAPI.browserWorkflow')
     expect(webBrowserSurfaceSource).not.toContain('createAgentSession')

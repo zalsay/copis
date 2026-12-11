@@ -657,7 +657,7 @@ if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not
 
 $codexCliArchivePath = $null
 $codexCliVersionValue = $null
-if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $ChromeDesktopCliOnly) {
+if ($CodexCliOnly) {
     $codexCliArchivePath = Resolve-PathFromRoot $CodexCliArchive
     if (-not $codexCliArchivePath) { $codexCliArchivePath = Join-Path $appDir "resources\codex-cli\$Platform-$Arch.tar.gz" }
     if (-not (Test-Path -LiteralPath $codexCliArchivePath -PathType Leaf) -or $env:COPIS_REFRESH_CODEX_CLI -eq '1') {
@@ -713,7 +713,7 @@ if (-not $SkipPublish) {
     if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) { $releaseArguments += @('--python-runtime-archive', $pythonRuntimeArchivePath, '--python-runtime-version', $pythonRuntimeVersionValue) }
     if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) { $releaseArguments += @('--agently-cli-archive', $agentlyCliArchivePath, '--agently-cli-version', $agentlyCliVersionValue) }
     if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) { $releaseArguments += @('--dsh-archive', $dshArchivePath, '--dsh-version', $dshVersionValue) }
-    if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $ChromeDesktopCliOnly) { $releaseArguments += @('--codex-cli-archive', $codexCliArchivePath, '--codex-cli-version', $codexCliVersionValue) }
+    if ($CodexCliOnly) { $releaseArguments += @('--codex-cli-archive', $codexCliArchivePath, '--codex-cli-version', $codexCliVersionValue) }
     if (-not [string]::IsNullOrWhiteSpace($ObjectPrefixPath)) { $releaseArguments += @('--prefix', $ObjectPrefixPath.Trim()) }
     if ($Platform -eq 'darwin' -and -not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly) {
         $releaseArguments += @('--chrome-desktop-cli-archive', $ChromeDesktopCliArchive)

@@ -10,6 +10,7 @@ import {
   getStartupModuleRowsForMode,
   getStartupPhaseLabel,
   isStartupClientUpdateRequired,
+  normalizeStartupErrorMessage,
   parseStartupClientUpdateRequired,
 } from './functional-module-startup-ui'
 
@@ -19,18 +20,14 @@ describe('登录后功能模块更新页模型', () => {
     expect(getStartupPhaseLabel({ phase: 'ready', progress: 1 })).toBe('本地服务运行正常')
   })
 
-  test('Given 必要组件列表 When 生成启动页模型 Then Rust 实现显示为系统核心模块', () => {
+  test('Given 必要组件列表 When 生成启动页模型 Then 不展示 Office 文档支持和支付宝智能体 CLI 且 Rust 实现显示为系统核心模块', () => {
     expect(getStartupModuleRows().map((row) => row.name)).toEqual([
       'rust-http-api',
-      'officecli',
-      'alipay-bot',
       'playwright-core',
       'python-runtime',
     ])
     expect(getStartupModuleRows().map((row) => row.displayName)).toEqual([
       '系统核心模块',
-      'Office 文档支持',
-      '支付宝智能体 CLI',
       '浏览器自动化内核',
       'Python 3.12 运行环境',
     ])
@@ -91,5 +88,18 @@ describe('登录后功能模块更新页模型', () => {
     expect(isStartupClientUpdateRequired('普通错误')).toBe(false)
     expect(isStartupClientUpdateRequired(null)).toBe(false)
     expect(isStartupClientUpdateRequired(undefined)).toBe(false)
+  })
+
+  test('Given Electron IPC invoke 包装的版本过低错误 When 解析与生成提示 Then 剥除前缀并识别最低版本', () => {
+    const ipcError = "Error invoking remote method 'functional-modules:ensure-required': Copis 版本过低，需要至少 2.0.11"
+    const nestedError = "Error invoking remote method 'functional-modules:ensure-required': Error: Copis 版本过低，需要至少 v2.0.11"
+
+    expect(normalizeStartupErrorMessage(ipcError)).toBe('Copis 版本过低，需要至少 2.0.11')
+    expect(normalizeStartupErrorMessage(nestedError)).toBe('Copis 版本过低，需要至少 v2.0.11')
+    expect(parseStartupClientUpdateRequired(ipcError)).toEqual({ minClientVersion: '2.0.11' })
+    expect(parseStartupClientUpdateRequired(nestedError)).toEqual({ minClientVersion: '2.0.11' })
+    expect(getStartupErrorLabel(ipcError)).toBe('当前 Copis 版本过低，需要至少 v2.0.11，请下载最新版本')
+    expect(getStartupActions('error', ipcError)).toEqual(['download_update', 'open_website'])
+    expect(getStartupClientUpdateDialog(ipcError)?.title).toBe('需要更新 Copis')
   })
 })

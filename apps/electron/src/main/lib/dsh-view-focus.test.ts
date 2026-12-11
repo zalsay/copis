@@ -7,7 +7,7 @@ let contentWidth = 900
 let contentHeight = 600
 const mainFrame = { url:'http://127.0.0.1:53080/',send:mock(() => {}) }
 const contents = { mainFrame, isDestroyed: () => false, focus, session: { protocol: { handle: () => {} } }, setWindowOpenHandler: () => {}, on: () => {}, send: () => {}, loadURL: async () => {}, close: () => {} }
-mock.module('electron', () => ({ WebContentsView: class { webContents = contents; setBounds = setBounds; setVisible = setVisible }, nativeTheme: { shouldUseDarkColors: false }, shell: {} }))
+mock.module('electron', () => ({ WebContentsView: class { webContents = contents; setBounds = setBounds; setVisible = setVisible; setBackgroundColor() {} }, nativeTheme: { shouldUseDarkColors: false }, shell: {} }))
 mock.module('./settings-service', () => ({ getSettings: () => ({ themeMode: 'light' }) }))
 mock.module('./local-file-protocol', () => ({ handleCopisFileRequest: () => {} }))
 const { setDshHostWindow, ensureDshView, updateDshViewBounds, dispatchToDshClient, destroyDshView } = await import('./dsh-view-manager')

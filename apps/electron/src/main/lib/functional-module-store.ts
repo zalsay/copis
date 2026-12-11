@@ -1,6 +1,7 @@
 import { chmod, copyFile, lstat, mkdir, open, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { createHash } from 'node:crypto'
 import { pipeline } from 'node:stream/promises'
 import { createGunzip } from 'node:zlib'
 import type { FunctionalModuleFormat } from '@copis/shared'
@@ -138,6 +139,7 @@ export async function assembleFunctionalModule(
   paths: FunctionalModulePaths,
   packageInfo: FunctionalModulePackage,
   onExtractProgress?: (fraction: number) => void,
+  validateContents?: (dir: string) => boolean,
 ): Promise<string> {
   validateModulePackage(packageInfo)
   if (!moduleCacheComplete(paths, packageInfo)) {
@@ -146,7 +148,8 @@ export async function assembleFunctionalModule(
 
   const sourcePath = join(moduleCacheDir(paths, packageInfo), 'payload', moduleCachePayloadName(packageInfo))
   const versionDir = moduleVersionDir(paths, packageInfo)
-  if (moduleVersionComplete(versionDir, packageInfo)) return versionDir
+  const complete = () => moduleVersionComplete(versionDir, packageInfo) && (!validateContents || validateContents(versionDir))
+  if (complete()) return versionDir
 
   const temporaryDir = join(
     dirname(versionDir),
@@ -160,11 +163,12 @@ export async function assembleFunctionalModule(
       await mkdir(dirname(temporaryPath), { recursive: true })
       await copyFile(sourcePath, temporaryPath)
     } else {
-      await extractTarGz(sourcePath, temporaryDir, getFunctionalModuleArchiveLimit(packageInfo.name), onExtractProgress)
+      await extractTarGz(sourcePath, temporaryDir, getFunctionalModuleArchiveLimit(packageInfo.name), onExtractProgress, validateContents ? packageInfo : undefined)
     }
     if (!existsSync(temporaryPath)) {
       throw new Error(`归档模块缺少入口文件: ${packageInfo.entrypoint}`)
     }
+    if (validateContents && !validateContents(temporaryDir)) throw new Error('模块内容与运行时版本不匹配')
     await markExecutable(temporaryPath)
     await writeFile(
       join(temporaryDir, 'module-lock.json'),
@@ -175,12 +179,12 @@ export async function assembleFunctionalModule(
     await mkdir(dirname(versionDir), { recursive: true })
 
     if (existsSync(versionDir)) {
-      if (moduleVersionComplete(versionDir, packageInfo)) return versionDir
+      if (complete()) return versionDir
       await rm(versionDir, { recursive: true, force: true })
     }
     await rename(temporaryDir, versionDir)
   } catch (error) {
-    if (moduleVersionComplete(versionDir, packageInfo)) return versionDir
+    if (complete()) return versionDir
     const detail = error instanceof Error ? `: ${error.message}` : `: ${String(error)}`
     throw new Error(`组装功能模块版本失败: ${packageInfo.name}${detail}`, { cause: error })
   } finally {
@@ -400,13 +404,21 @@ async function extractTarGz(
   targetDir: string,
   maxOutputLength: number,
   onProgress?: (fraction: number) => void,
+  expected?: FunctionalModulePackage,
 ): Promise<void> {
   const archiveSize = (await stat(sourcePath)).size
+  if (expected && archiveSize !== expected.size) throw new Error('模块归档校验失败')
   await mkdir(targetDir, { recursive: true })
   const input = createReadStream(sourcePath)
   const gunzip = createGunzip({ chunkSize: 64 * 1024 })
   const decompressed = gunzip[Symbol.asyncIterator]()
-  const completion = pipeline(input, gunzip).catch((error: unknown) => ({ error }))
+  const hash = expected ? createHash('sha256') : undefined
+  const completion = pipeline(input, async function* (source) {
+    for await (const bytes of source) {
+      hash?.update(bytes)
+      yield bytes
+    }
+  }, gunzip).catch((error: unknown) => ({ error }))
   const symlinks: Array<{ path: string; target: string }> = []
   let chunk = Buffer.alloc(0)
   let unpackedBytes = 0
@@ -512,6 +524,7 @@ async function extractTarGz(
     while (await readChunk()) reportProgress()
     const failure = await completion
     if (failure) throw failure.error
+    if (expected && hash?.digest('hex') !== expected.sha256) throw new Error('模块归档校验失败')
     await validateArchiveSymlinks(targetDir, symlinks)
     onProgress?.(1)
   } finally {

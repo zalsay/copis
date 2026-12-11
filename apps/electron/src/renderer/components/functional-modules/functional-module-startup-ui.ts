@@ -17,16 +17,6 @@ export const STARTUP_MODULE_ROWS: readonly StartupModuleRow[] = [
     description: 'Copis 的核心运行能力，负责本地服务和智能功能',
   },
   {
-    name: 'officecli',
-    displayName: 'Office 文档支持',
-    description: '帮助 Copis 读取和处理 Word、Excel、PowerPoint 文档',
-  },
-  {
-    name: 'alipay-bot',
-    displayName: '支付宝智能体 CLI',
-    description: '为默认工作区提供支付宝付款能力',
-  },
-  {
     name: 'playwright-core',
     displayName: '浏览器自动化内核',
     description: '为 Browser Workflow 提供页面自动化能力',
@@ -54,10 +44,18 @@ export interface StartupClientUpdateDialog extends StartupClientUpdateRequired {
   cancelLabel: string
 }
 
-const CLIENT_UPDATE_REQUIRED_PATTERN = /^Copis 版本过低，需要至少 v?([^\s]+)$/
+const ELECTRON_IPC_ERROR_PREFIX = /^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/
+const CLIENT_UPDATE_REQUIRED_PATTERN = /Copis 版本过低[，,\s]+需要至少\s*v?([^\s'"]+)/i
+
+/** 剥除 Electron IPC invoke 包装的错误前缀，保留主进程原始提示文案。 */
+export function normalizeStartupErrorMessage(error?: string | null): string {
+  return error?.trim().replace(ELECTRON_IPC_ERROR_PREFIX, '').trim() ?? ''
+}
 
 export function parseStartupClientUpdateRequired(error?: string | null): StartupClientUpdateRequired | null {
-  const match = error?.trim().match(CLIENT_UPDATE_REQUIRED_PATTERN)
+  const normalized = normalizeStartupErrorMessage(error)
+  if (!normalized) return null
+  const match = normalized.match(CLIENT_UPDATE_REQUIRED_PATTERN)
   return match ? { minClientVersion: match[1]! } : null
 }
 

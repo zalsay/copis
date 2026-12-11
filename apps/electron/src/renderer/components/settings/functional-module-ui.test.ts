@@ -31,22 +31,16 @@ describe('功能模块设置页模型', () => {
       'playwright-core',
       'python-runtime',
       'agently-cli',
-      'dsh',
-      'pi-worker',
-      'pi-web-extension',
       'default-resources',
-      'codex-cli',
       'chrome-desktop-cli',
     ])
     expect(FUNCTIONAL_MODULE_DEFINITIONS.find((item) => item.name === 'node-runtime')?.required).toBe(true)
     expect(FUNCTIONAL_MODULE_DEFINITIONS.find((item) => item.name === 'rust-http-api')?.required).toBe(true)
     expect(FUNCTIONAL_MODULE_DEFINITIONS.find((item) => item.name === 'officecli')?.required).toBe(false)
-    expect(FUNCTIONAL_MODULE_DEFINITIONS.find((item) => item.name === 'alipay-bot')?.required).toBe(true)
+    expect(FUNCTIONAL_MODULE_DEFINITIONS.find((item) => item.name === 'alipay-bot')?.required).toBe(false)
     expect(FUNCTIONAL_MODULE_DEFINITIONS.find((item) => item.name === 'playwright-core')?.required).toBe(true)
     expect(FUNCTIONAL_MODULE_DEFINITIONS.find((item) => item.name === 'python-runtime')?.required).toBe(true)
     expect(FUNCTIONAL_MODULE_DEFINITIONS.find((item) => item.name === 'agently-cli')?.required).toBe(false)
-    expect(FUNCTIONAL_MODULE_DEFINITIONS.find((item) => item.name === 'dsh')?.required).toBe(false)
-    expect(FUNCTIONAL_MODULE_DEFINITIONS.find((item) => item.name === 'codex-cli')?.required).toBe(false)
     expect(FUNCTIONAL_MODULE_DEFINITIONS.map((item) => item.displayName)).toEqual([
       'Node.js 运行环境',
       '系统核心模块',
@@ -55,11 +49,7 @@ describe('功能模块设置页模型', () => {
       '浏览器自动化内核',
       'Python 3.12 运行环境',
       'Agent QQ 邮箱 CLI',
-      '创造模式',
-      'Pi Worker 与 Copis CLI',
-      'Pi 联网扩展',
       '默认技能和素材',
-      '专业模式',
       'MCC · Chrome 桌面自动化',
     ])
     expect(FUNCTIONAL_MODULE_DEFINITIONS.every((item) => !/Rust|HTTP|API|Electron/.test(`${item.displayName} ${item.description}`))).toBe(true)

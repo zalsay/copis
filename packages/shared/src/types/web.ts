@@ -182,7 +182,6 @@ export interface WebJavascriptPromptResolveInput {
 /** 网页页签相关 IPC 通道。 */
 export const WEB_IPC_CHANNELS = {
   LIST: 'web-tabs:list',
-  READ_CONVERSATION_CONTEXT: 'web-tabs:read-conversation-context',
   CREATE: 'web-tabs:create',
   ACTIVATE: 'web-tabs:activate',
   INCOGNITO_ACTIVATE: 'web-tabs:incognito-activate',

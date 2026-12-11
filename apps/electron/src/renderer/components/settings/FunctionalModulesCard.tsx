@@ -16,7 +16,6 @@ import { Button } from '@/components/ui/button'
 import {
   createEmptyFunctionalModuleStatus,
   getVisibleFunctionalModuleDefinitions,
-  FUNCTIONAL_MODULE_DEFINITIONS,
   getFunctionalModuleProgressText,
   getFunctionalModuleStateText,
   type FunctionalModuleDefinition,

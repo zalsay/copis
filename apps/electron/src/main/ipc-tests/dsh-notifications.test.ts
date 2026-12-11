@@ -30,3 +30,12 @@ test('Given 普通网页、子 frame 或非法完成参数 When 上报 Then 不�
   for (const override of [{ sessionId: '' }, { completionSeq: NaN }, { completionSeq: -1 }, { viewed: 'yes' }, { windowFocused: undefined }, { title: null }]) h.emit(C.CLIENT_EVENT, event, { ...completion, ...override })
   expect(send).not.toHaveBeenCalled()
 })
+
+test('DSH 原生设置布局信号只接受受管主 frame 的布尔开关', () => {
+  const opened = {type:'COPIS_DSH_NATIVE_SETTINGS',open:true}
+  h.emit(C.CLIENT_EVENT, {...event,senderFrame:{...frame}}, opened)
+  h.emit(C.CLIENT_EVENT, event, {...opened,open:'true'})
+  expect(send).not.toHaveBeenCalled()
+  h.emit(C.CLIENT_EVENT, event, opened)
+  expect(send).toHaveBeenCalledWith(C.CLIENT_EVENT, opened)
+})

@@ -17,6 +17,7 @@ import {
 import { dirname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { gzipSync } from 'node:zlib'
+import versions from './functional-module-versions.json'
 import type { FunctionalModuleArchitecture, FunctionalModulePlatform } from '@copis/shared'
 import { validateDshClientRuntime } from '../apps/electron/src/main/lib/dsh-client-runtime-validation'
 import { patchDshComposerHistoryRuntime } from '../apps/electron/src/main/lib/dsh-composer-history-patch'
@@ -36,7 +37,7 @@ export {
 }
 
 export const DSH_PACKAGE = '@deepseek-ai/dsh'
-export const DSH_PACKAGE_VERSION = '0.2.2-rc.2'
+export const DSH_PACKAGE_VERSION = versions.dsh
 export const DSH_VERSION = DSH_PACKAGE_VERSION
 export const DSH_INTEGRITY = 'sha512-J727r2C471x2cYXGjqZ0D9T1ZyaYQDFH/Ynx8iq+85oslM4nky5YTBnbAuTtxMhW7nhY8wuAEfjjFCQ+K6Swgw=='
 export const DSH_ENTRYPOINT = 'bin/dsh'
@@ -285,7 +286,7 @@ export function createArchive(moduleRoot: string, output: string): void {
       stdio: 'inherit',
       env: { ...process.env, LC_ALL: 'C', COPYFILE_DISABLE: '1' },
     })
-    writeFileSync(temporaryOutput, gzipSync(readFileSync(archiveTar), { mtime: 0 }), { mode: 0o644 })
+    writeFileSync(temporaryOutput, gzipSync(readFileSync(archiveTar)), { mode: 0o644 })
     renameSync(temporaryOutput, output)
   } finally {
     if (existsSync(temporaryOutput)) rmSync(temporaryOutput, { force: true })

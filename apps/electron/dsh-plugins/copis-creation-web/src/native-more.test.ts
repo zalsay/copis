@@ -33,20 +33,30 @@ test.skipIf(process.platform === 'linux' && !process.env.DISPLAY)(
           const win=new BrowserWindow({show:false,width:900,height:900,webPreferences:{preload:join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
           try {
             await win.loadFile(join(__dirname,'index.html'));
-            const {cases,subviewSidebar}=await win.webContents.executeJavaScript('window.runMoreCases()');
-            const points = await win.webContents.executeJavaScript('window.mountRoomPaintFixture()');
+            await new Promise(resolve => {
+              const relay = (event, payload) => {
+                if (event.sender === win.webContents && payload.type === 'COPIS_DSH_NATIVE_SETTINGS') {
+                  ipcMain.off('dsh-cordis:client-event', relay);
+                  resolve();
+                }
+              };
+              ipcMain.on('dsh-cordis:client-event', relay);
+              win.webContents.send('dsh-cordis:dispatch-to-client',{type:'COPIS_DSH_SYNC_NATIVE_SETTINGS',sidebarWidth:320});
+            });
+            const {cases,subviewSidebar,heroVisibility}=await win.webContents.executeJavaScript('window.runMoreCases()');
+            const { roomPoints, menuTargets } = await win.webContents.executeJavaScript('window.mountRoomPaintFixture()');
             const read = async (fn,...args) => win.webContents.executeJavaScript('('+fn+')(...'+JSON.stringify(args)+')');
             const paint = selector => read(sel=>getComputedStyle(document.querySelector('#room-paint '+sel)).backgroundColor,selector);
             const rowPaint=[];
             win.webContents.debugger.attach();
-            for (const token of ['rgba(38, 49, 72, 0.06)','rgba(255, 255, 255, 0.08)']) {
+            for (const [token, label] of [['rgba(38, 49, 72, 0.06)', 'rgb(34, 39, 51)'], ['rgba(255, 255, 255, 0.08)', 'rgb(232, 235, 240)']]) {
               await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:850,y:800});
-              await read(t=>{const host=document.querySelector('#room-paint');host.style.setProperty('--dsw-alias-interactive-bg-hover',t);host.querySelector('[data-active]').dataset.active='true'},token);
+              await read((t,l)=>{const host=document.querySelector('#room-paint');host.style.setProperty('--dsw-alias-interactive-bg-hover',t);host.style.setProperty('--dsw-alias-label-primary',l);host.querySelector('[data-active]').dataset.active='true'},token,label);
               const paints=[await paint('.YDXeBa_selected'),await paint('.copis-room-row')];
               await read(()=>{document.querySelector('#room-paint [data-active]').dataset.active='false'});
               const children=[];
               for(const [i,selector] of ['.copis-room-toggle','.copis-room-heading .copis-room-action','.copis-room-row','.copis-room-row'].entries()) {
-                await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',...points[i]});
+                await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',...roomPoints[i]});
                 paints.push(await paint(selector));
                 if(i>=2) children.push(await paint(i===2 ? '.copis-room-row > button' : '.copis-room-more'));
               }
@@ -63,18 +73,27 @@ test.skipIf(process.platform === 'linux' && !process.env.DISPLAY)(
                 dot.remove(); const readStart=label.getBoundingClientRect().left; slot.append(dot);
                 return {...result,shift:readStart-start};
               });
-              rowPaint.push({token,paints,children,gap,spacing});
+              const menuPaint={};
+              for(const { selector, point } of menuTargets) {
+                await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+                menuPaint[selector]=await read(sel=>{
+                  const { backgroundColor, color } = getComputedStyle(document.querySelector('#room-paint '+sel));
+                  return { backgroundColor, color };
+                },selector);
+              }
+              rowPaint.push({token,label,paints,children,gap,spacing,menuPaint});
             }
             win.webContents.debugger.detach();
             await read(()=>document.querySelector('#room-paint').remove());
-            const pinSettings=await win.webContents.executeJavaScript(\`(async()=>{
-              const initial=await window.copisBridge.getPinnedMenuItems();
-              await window.copisBridge.setPinnedMenuItems(['search','memory','memory']);
-              const pinned=await window.copisBridge.getPinnedMenuItems();
-              await window.copisBridge.setPinnedMenuItems([]);
-              return {initial,pinned,cleared:await window.copisBridge.getPinnedMenuItems()};
-            })()\`);
             await read(() => {
+              // 复现 RC2 的原生主题变量和用户消息标记；旁边用同一变量绘制非消息区域。
+              const style = document.createElement('style');
+              style.textContent = 'body { --dsw-specific-bubble: var(--dsw-static-deepseek-50) } body[data-ds-dark-theme] { --dsw-specific-bubble: rgb(44, 44, 46) } #bubble-fixture > div { background: var(--dsw-specific-bubble) }';
+              document.head.append(style);
+              const fixture = document.createElement('div');
+              fixture.id = 'bubble-fixture';
+              fixture.innerHTML = '<div data-message-bubble>用户消息</div><div>其他区域</div>';
+              document.body.append(fixture);
               const composer = document.createElement('div');
               composer.id = 'browser-composer-theme';
               composer.style.setProperty('--dsw-alias-label-primary', '#20262d');
@@ -82,6 +101,8 @@ test.skipIf(process.platform === 'linux' && !process.env.DISPLAY)(
               composer.innerHTML = '<div class="uV2eYG_input">网页草稿</div><div class="uV2eYG_placeholder">请输入问题</div>';
               document.body.append(composer);
             });
+            const readBubbles = () => read(() => Array.from(document.querySelectorAll('#bubble-fixture > div'), el => getComputedStyle(el).backgroundColor));
+            const bubblePaint = { initial: await readBubbles() };
             const readComposer = () => read(() => Array.from(document.querySelectorAll('#browser-composer-theme > div'), el => getComputedStyle(el).color));
             const composerPaint = { workspace: await readComposer() };
             for (const [name, isDark, creationThemeColor, browserPane] of [['recolored', false, '#a03c20', true], ['dark', true, '#a03c20', true], ['lightAgain', false, '#a03c20', true], ['reset', false, '', false]]) {
@@ -94,6 +115,7 @@ test.skipIf(process.platform === 'linux' && !process.env.DISPLAY)(
               });
               win.webContents.send('dsh-cordis:dispatch-to-client', { type: 'COPIS_THEME_CHANGED', isDark, creationThemeColor, browserPane });
               await read(() => window.bubbleThemeApplied);
+              bubblePaint[name] = await readBubbles();
               composerPaint[name] = await readComposer();
             }
             const waitForTag = tag => new Promise(resolve => {
@@ -110,7 +132,7 @@ test.skipIf(process.platform === 'linux' && !process.env.DISPLAY)(
             await webpage.loadFile(join(__dirname, 'page.html'));
             const pageText = await webpage.webContents.executeJavaScriptInIsolatedWorld(1001, [{code:${JSON.stringify(`(${collectVisibleWebPageText.toString()})(12000)`)}}]);
             webpage.destroy();
-            writeFileSync(join(__dirname,'result.json'),JSON.stringify({cases,subviewSidebar,pinSettings,events,starts,rowPaint,pageText,composerPaint}));
+            writeFileSync(join(__dirname,'result.json'),JSON.stringify({cases,subviewSidebar,heroVisibility,events,starts,rowPaint,bubblePaint,pageText,composerPaint}));
             win.destroy();app.exit(0);
           } catch(error) { console.error(String(error));win.destroy();app.exit(1); }
         });
@@ -122,7 +144,7 @@ test.skipIf(process.platform === 'linux' && !process.env.DISPLAY)(
       const stdout = new Response(child.stdout).text(), stderr = new Response(child.stderr).text()
       const exit = await Promise.race([child.exited, new Promise<never>((_, reject) => { timer = setTimeout(() => { child!.kill(); reject(new Error('原生更多测试超时')) }, 30000) })])
       if (exit !== 0) throw new Error(`原生更多测试退出 ${exit}\n${await stdout}\n${await stderr}`)
-      const { cases, subviewSidebar, pinSettings, events, starts, rowPaint, pageText, composerPaint } = JSON.parse(await readFile(join(dir, 'result.json'), 'utf8'))
+      const { cases, subviewSidebar, heroVisibility, events, starts, rowPaint, bubblePaint, pageText, composerPaint } = JSON.parse(await readFile(join(dir, 'result.json'), 'utf8'))
       expect(pageText, '隔离网页正文不包含表单、可编辑区、隐藏文字或 iframe').toBe('标题\n可见正文')
       expect(composerPaint, '只有浅色网页分栏加深输入提示和草稿文字，深色和离开分栏恢复原样').toEqual({
         workspace: ['rgb(241, 245, 249)', 'rgb(100, 116, 139)'],
@@ -131,14 +153,31 @@ test.skipIf(process.platform === 'linux' && !process.env.DISPLAY)(
         lightAgain: ['rgb(32, 38, 45)', 'rgb(62, 75, 88)'],
         reset: ['rgb(241, 245, 249)', 'rgb(100, 116, 139)'],
       })
+      expect(bubblePaint, '浅色用户气泡跟随创造模式主题，深色、重置及非消息区域保留原色').toEqual({
+        initial: ['rgba(22, 101, 52, 0.15)', 'rgb(250, 245, 255)'],
+        recolored: ['rgba(160, 60, 32, 0.15)', 'rgb(250, 245, 255)'],
+        dark: ['rgb(44, 44, 46)', 'rgb(44, 44, 46)'],
+        lightAgain: ['rgba(160, 60, 32, 0.15)', 'rgb(250, 245, 255)'],
+        reset: ['rgb(250, 245, 255)', 'rgb(250, 245, 255)'],
+      })
+      expect(heroVisibility, '原生欢迎区仅隐藏标题旁的预览版胶囊').toEqual({ logo: true, title: true, badge: false, otherBadge: true })
       expect(subviewSidebar).toEqual({
-        sidebarWidth: 280, leftInset: 8, rightInset: 8,
+        sidebarWidth: 320, settingsSidebarWidth: 320, narrowWidth: 240, restoredWidth: 320,
+        modalBackground: 'rgba(0, 0, 0, 0)', dialogFillsViewport: true,
+        leftInset: 8, rightInset: 8,
         returnLabel: '"返回会话"', maskLabel: 'none', shortcut: '"Esc"',
       })
-      expect(pinSettings).toEqual({ initial: ['search', 'automations'], pinned: ['search', 'memory'], cleared: [] })
       expect(starts).toBe(2)
       expect(cases).toHaveLength(2)
-      for (const { token, paints, children, gap, spacing } of rowPaint) {
+      for (const { token, label, paints, children, gap, spacing, menuPaint } of rowPaint) {
+        const neutral = { backgroundColor: token, color: label }
+        expect(menuPaint).toEqual({
+          '.copis-menu-item[data-copis-menu-id="knowledge"]': neutral,
+          '.copis-menu-item[data-copis-menu-id="fund-stock"]': { backgroundColor: 'rgba(22, 101, 52, 0.15)', color: 'rgb(22, 101, 52)' },
+          '.copis-menu-item.copis-settings-entry': neutral,
+          '.copis-rail-menu-item[data-copis-menu-id="knowledge"]': neutral,
+          '.copis-rail-menu-item.copis-settings-entry': neutral,
+        })
         // 目录标题悬停透明；工作区选中行、加号与群行继续使用次要底色。
         expect(paints).toEqual([token, token, 'rgba(0, 0, 0, 0)', token, token, token, token, token])
         expect(children).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'])
@@ -149,26 +188,24 @@ test.skipIf(process.platform === 'linux' && !process.env.DISPLAY)(
         expect(spacing.shift).toBe(0)
       }
       for (const result of cases) {
-        expect(result.aggregateDot.width, `侧栏展开=${result.wide} 的聚合红点宽度`).toBe(7)
-        expect(result.aggregateDot.height).toBe(7)
-        if (result.wide) for (const layout of result.aggregateDot.titleLayout) {
+        const themedDot = { width: 6, height: 6, color: 'rgb(22, 101, 52)' }
+        expect(result.aggregateDot, `侧栏展开=${result.wide} 的聚合未读点`).toEqual(themedDot)
+        if (result.wide) expect(result.roomDot, '群列表未读点').toEqual(themedDot)
+        if (result.wide) for (const layout of result.titleLayout) {
           expect(layout.gap).toBeGreaterThanOrEqual(8)
           expect(layout.gap).toBeLessThanOrEqual(9)
           expect(layout.lines).toBe(1)
           expect(layout.sameLine).toBe(true)
         }
         expect(result.groupBelowWorkspaces, '群聊应独立位于工作区下方，不落入网格留白列').toBe(true)
+        expect(result.menuItems).toHaveLength(3)
+        const [firstItem, ...otherItems] = result.menuItems
+        expect(firstItem.iconWidth).toBeGreaterThan(0)
+        for (const item of otherItems) expect(item, '三项菜单的按钮、图标及文字应对齐').toEqual(firstItem)
         if (result.wide) {
-          expect(result.focusedMenuColor).toBe('rgb(22, 101, 52)')
-          expect(result.focusedMenuFill).toBe('rgba(22, 101, 52, 0.15)')
           expect(result.menuFitsWorkspace, '菜单应占用工作区内容列且不能与工作区重叠').toBe(true)
-          expect(result.heading?.font).toBe('14px')
-          expect(result.heading?.iconWidth).toBeGreaterThan(0)
-          expect(result.heading).toEqual(result.settings)
-          expect(result.item.iconLeft - result.heading.iconLeft).toBe(16)
-          expect(result.toggle.iconLeft - result.heading.iconLeft).toBe(16)
-        } else {
-          expect(result.item.iconLeft).toBe(result.settings.iconLeft)
+          expect(firstItem.font).toBe('14px')
+          expect(firstItem.textLeft).toBeGreaterThan(firstItem.iconLeft)
         }
         expect(result.nativeOpenedOnce, `侧栏展开=${result.wide}`).toBe(true)
         expect(result.prevented).toBe(false)
@@ -178,6 +215,9 @@ test.skipIf(process.platform === 'linux' && !process.env.DISPLAY)(
         expect(result.copisSubviewActive).toBe(false)
       }
       expect(events.filter((e: { type: string }) => e.type === 'COPIS_DSH_SIDEBAR_INFO').map((e: { width: number }) => e.width)).toEqual([280, 400])
+      const nativeSettings = events.filter((e: { type: string }) => e.type === 'COPIS_DSH_NATIVE_SETTINGS') as { open: boolean }[]
+      expect(nativeSettings.filter(e => e.open)).toHaveLength(2)
+      expect(nativeSettings.at(-1)?.open).toBe(false)
       expect(events.filter((e: { type: string }) => e.type === 'COPIS_OPEN_SETTINGS')).toHaveLength(1)
       expect(events.filter((e: { type: string }) => e.type === 'COPIS_SWITCH_MODE')).toHaveLength(0)
     } finally {

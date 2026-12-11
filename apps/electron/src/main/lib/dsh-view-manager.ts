@@ -64,6 +64,9 @@ export function ensureDshView(url: string): WebContentsView | null {
     },
   })
 
+  // 全宽原生设置弹窗下的透明区域应露出主窗口的 Copis 子功能，而不是绘制默认白底。
+  dshView.setBackgroundColor('#00000000')
+
   const contents = dshView.webContents
   // DSH 使用独立持久化 Session，不能只在默认 Session 注册媒体协议。
   if (!fileProtocolRegistered) {
