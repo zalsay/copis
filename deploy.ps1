@@ -32,6 +32,8 @@ param(
     [switch]$AgentlyCliOnly,
     [Alias('dsh')]
     [switch]$DshOnly,
+    [Alias('bot')]
+    [switch]$BotOnly,
     [Alias('codex-cli')]
     [switch]$CodexCliOnly,
     [Alias('chrome-cli', 'chrome-desktop-cli')]
@@ -144,6 +146,7 @@ function Show-Help {
   -AgentlyCliOnly / --agently-cli        只发布 Agent QQ 邮箱 CLI
   -DshOnly / --dsh                     只发布 DeepSeek Harness (dsh)
   -CodexCliOnly / --codex-cli          只发布专业模式 (codex-cli)
+  -BotOnly / --bot                     为当前系统和架构构建并发布助理运行时，合并到现有 COS manifest
   -SkipPublish / --skip-publish        只构建，不发布 COS
   -Platform <name> / --platform <name> 目标平台
   -Arch <name> / --arch <name>         目标架构
@@ -217,6 +220,7 @@ for ($index = 0; $index -lt $LegacyArguments.Count; $index++) {
             $index++
         }
         '--codex-cli' { $CodexCliOnly = $true }
+        '--bot' { $BotOnly = $true }
         '--build-app' { $BuildApp = $true }
         '--skip-install' { $SkipInstall = $true }
         '--install' { $Install = $true }
@@ -262,8 +266,8 @@ if ($hasExplicitInstall) {
     $SkipInstall = $true
 }
 
-if ((@($RustOnly, $OfficeCliOnly, $NodeRuntimeOnly, $AlipayBotOnly, $PlaywrightCoreOnly, $PythonRuntimeOnly, $AgentlyCliOnly, $DshOnly, $CodexCliOnly, $ChromeDesktopCliOnly) | Where-Object { $_ }).Count -gt 1) {
-    throw '-RustOnly, -OfficeCliOnly, -NodeRuntimeOnly, -AlipayBotOnly, -PlaywrightCoreOnly, -PythonRuntimeOnly, -AgentlyCliOnly, -DshOnly, -CodexCliOnly, and -ChromeDesktopCliOnly cannot be used together.'
+if ((@($RustOnly, $OfficeCliOnly, $NodeRuntimeOnly, $AlipayBotOnly, $PlaywrightCoreOnly, $PythonRuntimeOnly, $AgentlyCliOnly, $DshOnly, $CodexCliOnly, $ChromeDesktopCliOnly, $BotOnly) | Where-Object { $_ }).Count -gt 1) {
+    throw '功能模块单独发布选项不能同时使用。'
 }
 if (-not (Test-Path -LiteralPath (Join-Path $rootDir 'package.json') -PathType Leaf) -or
     -not (Test-Path -LiteralPath (Join-Path $appDir 'package.json') -PathType Leaf)) {
@@ -278,6 +282,9 @@ if ($ChromeDesktopCliOnly -and $Platform -ne 'darwin') { throw 'chrome-desktop-c
 $ChromeDesktopCliArchive = Set-FromEnvironment $ChromeDesktopCliArchive 'COPIS_CHROME_DESKTOP_CLI_ARCHIVE'
 $ChromeDesktopCliVersion = Set-FromEnvironment $ChromeDesktopCliVersion 'COPIS_CHROME_DESKTOP_CLI_VERSION'
 $Arch = Set-FromEnvironment $Arch 'COPIS_MODULE_ARCH' $currentArch
+if ($BotOnly -and ($Platform -ne $currentPlatform -or $Arch -ne $currentArch)) {
+    throw '助理运行时必须在目标系统和架构构建，请在对应系统运行 deploy --bot。'
+}
 $Channel = Set-FromEnvironment $Channel 'COPIS_MODULE_CHANNEL' 'stable'
 $Version = Set-FromEnvironment $Version 'COPIS_MODULE_VERSION'
 $ClientMinVersion = Set-FromEnvironment $ClientMinVersion 'COPIS_MODULE_CLIENT_MIN_VERSION'
@@ -489,8 +496,12 @@ if (-not $SkipInstall) {
     Invoke-BunCommand $rootDir @('install', '--frozen-lockfile') 'Bun dependency installation failed'
 }
 
+if ($BotOnly) {
+    Invoke-BunCommand $rootDir @('run', 'prepare:bot-runtime-module', '--', '--platform', $Platform, '--arch', $Arch) '助理运行时构建失败'
+}
+
 $rustBinaryPath = $null
-if (-not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) {
+if (-not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) {
     $rustFileName = if ($Platform -eq 'win32') { 'copis-http-api-server.exe' } else { 'copis-http-api-server' }
     $defaultRustBinary = Join-Path $rootDir "native\http-api-server\target\release\$rustFileName"
     if (-not $SkipRustBuild) {
@@ -509,7 +520,7 @@ if (-not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and
 
 $officeCliBinaryPath = $null
 $officeCliVersionValue = $null
-if (-not $RustOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) {
+if (-not $RustOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) {
     $officeCliBinaryPath = Resolve-PathFromRoot $OfficeCliBinary
     $officeCliFileName = if ($Platform -eq 'win32') { 'officecli.exe' } else { 'officecli' }
     if (-not $officeCliBinaryPath) { $officeCliBinaryPath = Join-Path $appDir "resources\bin\$officeCliFileName" }
@@ -532,7 +543,7 @@ if (-not $RustOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not
 
 $nodeRuntimeArchivePath = $null
 $nodeRuntimeVersionValue = $null
-if (-not $RustOnly -and -not $OfficeCliOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) {
+if (-not $RustOnly -and -not $OfficeCliOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) {
     $nodeRuntimeArchivePath = Resolve-PathFromRoot $NodeRuntimeArchive
     if (-not $nodeRuntimeArchivePath) { $nodeRuntimeArchivePath = Join-Path $appDir "resources\node-runtime\$Platform-$Arch.tar.gz" }
     if (-not (Test-Path -LiteralPath $nodeRuntimeArchivePath -PathType Leaf)) {
@@ -551,7 +562,7 @@ if (-not $RustOnly -and -not $OfficeCliOnly -and -not $AlipayBotOnly -and -not $
 
 $alipayBotArchivePath = $null
 $alipayBotVersionValue = $null
-if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) {
+if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) {
     $alipayBotArchivePath = Resolve-PathFromRoot $AlipayBotArchive
     if (-not $alipayBotArchivePath) { $alipayBotArchivePath = Join-Path $appDir "resources\alipay-bot\$Platform-$Arch.tar.gz" }
     if (-not (Test-Path -LiteralPath $alipayBotArchivePath -PathType Leaf) -or $env:COPIS_REFRESH_ALIPAY_BOT_CLI -eq '1') {
@@ -576,7 +587,7 @@ if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not
 
 $playwrightCoreArchivePath = $null
 $playwrightCoreVersionValue = $null
-if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) {
+if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) {
     $playwrightCoreArchivePath = Resolve-PathFromRoot $PlaywrightCoreArchive
     if (-not $playwrightCoreArchivePath) { $playwrightCoreArchivePath = Join-Path $appDir 'resources\playwright-core\playwright-core.tar.gz' }
     if (-not (Test-Path -LiteralPath $playwrightCoreArchivePath -PathType Leaf)) {
@@ -590,7 +601,7 @@ if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not
 
 $pythonRuntimeArchivePath = $null
 $pythonRuntimeVersionValue = $null
-if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) {
+if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) {
     $pythonRuntimeArchivePath = Resolve-PathFromRoot $PythonRuntimeArchive
     if (-not $pythonRuntimeArchivePath) { $pythonRuntimeArchivePath = Join-Path $appDir "resources\python-runtime\$Platform-$Arch.tar.gz" }
     if (-not (Test-Path -LiteralPath $pythonRuntimeArchivePath -PathType Leaf)) {
@@ -604,7 +615,7 @@ if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not
 
 $agentlyCliArchivePath = $null
 $agentlyCliVersionValue = $null
-if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) {
+if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) {
     $agentlyCliArchivePath = Resolve-PathFromRoot $AgentlyCliArchive
     if (-not $agentlyCliArchivePath) { $agentlyCliArchivePath = Join-Path $appDir "resources\agently-cli\$Platform-$Arch.tar.gz" }
     if (-not (Test-Path -LiteralPath $agentlyCliArchivePath -PathType Leaf) -or $env:COPIS_REFRESH_AGENTLY_CLI -eq '1') {
@@ -629,7 +640,7 @@ if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not
 
 $dshArchivePath = $null
 $dshVersionValue = $null
-if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) {
+if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) {
     $dshArchivePath = Resolve-PathFromRoot $DshArchive
     if (-not $dshArchivePath) { $dshArchivePath = Join-Path $appDir "resources\dsh\$Platform-$Arch.tar.gz" }
     if (-not (Test-Path -LiteralPath $dshArchivePath -PathType Leaf) -or $env:COPIS_REFRESH_DSH -eq '1') {
@@ -681,7 +692,7 @@ if ($CodexCliOnly) {
     $codexCliVersionValue = if ([string]::IsNullOrWhiteSpace($CodexCliVersion)) { '0.154.0' } else { $CodexCliVersion.Trim() }
 }
 
-if ($Platform -eq 'darwin' -and -not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly) {
+if ($Platform -eq 'darwin' -and -not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $BotOnly) {
     $chromeModuleOutput = Join-Path $appDir "resources/chrome-desktop-cli/$Platform-$Arch.tar.gz"
     $chromePrepareArguments = @('run', 'prepare:chrome-desktop-cli-module', '--', '--platform', $Platform, '--arch', $Arch, '--output', $chromeModuleOutput)
     if (-not [string]::IsNullOrWhiteSpace($ChromeDesktopCliArchive)) {
@@ -705,17 +716,17 @@ if ($BuildApp) {
 if (-not $SkipPublish) {
     if ([string]::IsNullOrWhiteSpace($PublicBaseUrl)) { throw 'COS_PUBLIC_BASE_URL or -PublicBaseUrl is required to publish functional modules.' }
     $releaseArguments = @('--platform', $Platform, '--arch', $Arch, '--channel', $Channel, '--version', $releaseVersion, '--client-min-version', $minimumClientVersion, '--public-base-url', $PublicBaseUrl)
-    if (-not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) { $releaseArguments += @('--rust-binary', $rustBinaryPath) }
-    if (-not $RustOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) { $releaseArguments += @('--officecli-binary', $officeCliBinaryPath, '--officecli-version', $officeCliVersionValue) }
-    if (-not $RustOnly -and -not $OfficeCliOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) { $releaseArguments += @('--node-runtime-archive', $nodeRuntimeArchivePath, '--node-runtime-version', $nodeRuntimeVersionValue) }
-    if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) { $releaseArguments += @('--alipay-bot-archive', $alipayBotArchivePath, '--alipay-bot-version', $alipayBotVersionValue) }
-    if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) { $releaseArguments += @('--playwright-core-archive', $playwrightCoreArchivePath, '--playwright-core-version', $playwrightCoreVersionValue) }
-    if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) { $releaseArguments += @('--python-runtime-archive', $pythonRuntimeArchivePath, '--python-runtime-version', $pythonRuntimeVersionValue) }
-    if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) { $releaseArguments += @('--agently-cli-archive', $agentlyCliArchivePath, '--agently-cli-version', $agentlyCliVersionValue) }
-    if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly) { $releaseArguments += @('--dsh-archive', $dshArchivePath, '--dsh-version', $dshVersionValue) }
+    if (-not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) { $releaseArguments += @('--rust-binary', $rustBinaryPath) }
+    if (-not $RustOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) { $releaseArguments += @('--officecli-binary', $officeCliBinaryPath, '--officecli-version', $officeCliVersionValue) }
+    if (-not $RustOnly -and -not $OfficeCliOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) { $releaseArguments += @('--node-runtime-archive', $nodeRuntimeArchivePath, '--node-runtime-version', $nodeRuntimeVersionValue) }
+    if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) { $releaseArguments += @('--alipay-bot-archive', $alipayBotArchivePath, '--alipay-bot-version', $alipayBotVersionValue) }
+    if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) { $releaseArguments += @('--playwright-core-archive', $playwrightCoreArchivePath, '--playwright-core-version', $playwrightCoreVersionValue) }
+    if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) { $releaseArguments += @('--python-runtime-archive', $pythonRuntimeArchivePath, '--python-runtime-version', $pythonRuntimeVersionValue) }
+    if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) { $releaseArguments += @('--agently-cli-archive', $agentlyCliArchivePath, '--agently-cli-version', $agentlyCliVersionValue) }
+    if (-not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $CodexCliOnly -and -not $ChromeDesktopCliOnly -and -not $BotOnly) { $releaseArguments += @('--dsh-archive', $dshArchivePath, '--dsh-version', $dshVersionValue) }
     if ($CodexCliOnly) { $releaseArguments += @('--codex-cli-archive', $codexCliArchivePath, '--codex-cli-version', $codexCliVersionValue) }
     if (-not [string]::IsNullOrWhiteSpace($ObjectPrefixPath)) { $releaseArguments += @('--prefix', $ObjectPrefixPath.Trim()) }
-    if ($Platform -eq 'darwin' -and -not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly) {
+    if ($Platform -eq 'darwin' -and -not $RustOnly -and -not $OfficeCliOnly -and -not $NodeRuntimeOnly -and -not $AlipayBotOnly -and -not $PlaywrightCoreOnly -and -not $PythonRuntimeOnly -and -not $AgentlyCliOnly -and -not $DshOnly -and -not $CodexCliOnly -and -not $BotOnly) {
         $releaseArguments += @('--chrome-desktop-cli-archive', $ChromeDesktopCliArchive)
         if (-not [string]::IsNullOrWhiteSpace($ChromeDesktopCliVersion)) { $releaseArguments += @('--chrome-desktop-cli-version', $ChromeDesktopCliVersion) }
     }
@@ -729,6 +740,7 @@ if (-not $SkipPublish) {
     if ($AgentlyCliOnly) { $releaseArguments += '--agently-cli' }
     if ($DshOnly) { $releaseArguments += '--dsh' }
     if ($CodexCliOnly) { $releaseArguments += '--codex-cli' }
+    if ($BotOnly) { $releaseArguments += '--bot-runtime' }
 
     $manifestPath = Join-Path $appDir 'dist\functional-modules\manifest.json'
     Write-Host 'Generating functional module manifest...'

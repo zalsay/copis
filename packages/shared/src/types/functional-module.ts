@@ -4,11 +4,13 @@
  * Skill 只描述能力和调用规则，模块负责提供实际的 CLI 或其他运行时组件。
  */
 
-export type FunctionalModuleName = 'officecli' | 'rust-http-api' | 'python-runtime' | 'dsh' | 'codex-cli' | 'chrome-desktop-cli' | (string & {})
+export type FunctionalModuleName = 'officecli' | 'rust-http-api' | 'python-runtime' | 'dsh' | 'bot-runtime' | 'codex-cli' | 'chrome-desktop-cli' | (string & {})
 
-/** DSH 由正式版启动时自动下载，桌面设置不提供 DSH 和旧 Agent / 专业模式组件的手动下载；已有后端入口保留。 */
+export const BOT_RUNTIME_ENTRYPOINT = 'app/src/host.mjs'
+
+/** 创造模式与助理运行时由各自入口下载，桌面设置保留可手动下载的组件。 */
 export function isDesktopDownloadableModule(name: FunctionalModuleName): boolean {
-  return !['dsh', 'pi-worker', 'pi-web-extension', 'codex-cli'].includes(name)
+  return !['dsh', 'bot-runtime', 'pi-worker', 'pi-web-extension', 'codex-cli'].includes(name)
 }
 
 export type FunctionalModulePlatform = 'darwin' | 'linux' | 'win32'

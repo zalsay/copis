@@ -43,6 +43,7 @@ const MODULE_DEFINITIONS: readonly FunctionalModuleDefinition[] = [
   { name: 'python-runtime', displayName: 'Python 3.12 运行环境', required: true },
   { name: 'agently-cli', displayName: 'Agent QQ 邮箱 CLI', required: false },
   { name: 'dsh', displayName: '创造模式', required: true },
+  { name: 'bot-runtime', displayName: '助理运行时', required: false },
   { name: 'chrome-desktop-cli', displayName: 'MCC · Chrome 桌面自动化', required: false, platforms: ['darwin'] },
   { name: 'codex-cli', displayName: '专业模式', required: false },
   { name: 'pi-worker', displayName: 'Pi Worker 与 Copis CLI', required: false },
@@ -354,20 +355,34 @@ async function prepareFunctionalModuleInner(
 
     emitProgress({ phase: 'install', detail: `正在安装 ${definition.displayName}`, progress: 0.84, version: artifact.version })
     await cacheFunctionalModule(paths, packageInfo, artifactPath)
-    const versionDir = await assembleFunctionalModule(paths, packageInfo, input.name === 'dsh'
+    let validateContents: ((dir: string) => boolean) | undefined
+    if (artifact.format === 'tar.gz' && input.name === 'dsh') {
+      validateContents = dir => isCompleteDshVersion(dir, artifact.version)
+    }
+    if (artifact.format === 'tar.gz' && input.name === 'bot-runtime') {
+      validateContents = isCompleteBotRuntime
+    }
+    const versionDir = await assembleFunctionalModule(paths, packageInfo, validateContents
       ? (fraction) => emitProgress({
         phase: 'install',
-        detail: `正在解压并安装创造模式模块（${Math.round(fraction * 100)}%）`,
+        detail: `正在解压并安装${definition.displayName}模块（${Math.round(fraction * 100)}%）`,
         progress: 0.84 + fraction * 0.09,
         version: artifact.version,
       })
-      : undefined, input.name === 'dsh' && artifact.format === 'tar.gz' ? dir => isCompleteDshVersion(dir, artifact.version) : undefined)
+      : undefined, validateContents)
     const prepared = { artifact, packageInfo, versionDir }
     await validateChromeDesktopModule(prepared)
     return prepared
   } catch (error) {
     throw new Error(`准备${definition.displayName}失败: ${toErrorMessage(error)}`, { cause: error })
   }
+}
+
+export function isCompleteBotRuntime(versionDir: string): boolean {
+  return [
+    'package.json', 'src/host.mjs', 'src/host-port.mjs', 'ui/dist/index.html',
+    'node_modules/ds-bot/package.json', 'node_modules/dsbot-engine/package.json', 'node_modules/pnpm/bin/pnpm.mjs',
+  ].every(path => existsSync(join(versionDir, 'app', path)))
 }
 
 /** prepare 与激活分别校验，避免准备后的 metadata 损坏被写入 active 指针。 */

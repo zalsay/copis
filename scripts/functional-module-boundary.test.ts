@@ -46,7 +46,7 @@ describe('功能模块发布边界', () => {
     expect(buildScript).not.toContain('build:http-api-server')
     expect(buildScript).not.toContain('publish:functional-modules')
     expect(buildScript).toContain('publish:windows-installer')
-    expect(buildShellScript).toContain('bun run build')
+    expect(buildShellScript).toContain('bun run dist:mac')
     expect(buildShellScript).not.toContain('build:http-api-server')
     expect(buildShellScript).not.toContain('publish:functional-modules')
     expect(deployScript).toContain('build:http-api-server')
@@ -189,6 +189,16 @@ describe('功能模块发布边界', () => {
     expect(prepareDshScript).toContain("DSH_PACKAGE = '@deepseek-ai/dsh'")
     expect(prepareDshScript).toContain('verifyOfficialPackage')
     expect(prepareDshScript).toContain('COPIS_DSH_NODE')
+  })
+
+  test('部署入口按目标平台准备助理归档并单独发布 bot-runtime', () => {
+    expect(deployShellScript).toContain('--bot)')
+    expect(deployShellScript).toContain('run prepare:bot-runtime-module -- --platform "$PLATFORM" --arch "$ARCH"')
+    expect(deployShellScript).toContain('RELEASE_ARGS+=(--bot-runtime)')
+    expect(deployScript).toContain('[switch]$BotOnly')
+    expect(deployScript).toContain("'--bot' { $BotOnly = $true }")
+    expect(deployScript).toContain("'prepare:bot-runtime-module', '--', '--platform', $Platform, '--arch', $Arch")
+    expect(deployScript).toContain("$releaseArguments += '--bot-runtime'")
   })
 
   test('部署入口支持准备和单独发布专业模式核心组件 (codex-cli)', () => {

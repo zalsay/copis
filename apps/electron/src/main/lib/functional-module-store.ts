@@ -9,8 +9,9 @@ import type { FunctionalModuleFormat } from '@copis/shared'
 const ARCHIVE_PAYLOAD_FILE = '.artifact.tar.gz'
 const MAX_ARCHIVE_UNPACKED_BYTES = 512 * 1024 * 1024
 
-/** 官方 DSH RC2 解包后超过 1 GiB；仅为该模块提供有界的较大解包预算。 */
+/** DSH 和助理运行时包含完整的 Node 依赖，分别使用较大的解包预算。 */
 export function getFunctionalModuleArchiveLimit(name: string): number {
+  if (name === 'bot-runtime') return 3 * 1024 * 1024 * 1024
   return name === 'dsh' ? 1536 * 1024 * 1024 : MAX_ARCHIVE_UNPACKED_BYTES
 }
 const TAR_TYPE_PAX_GLOBAL_EXTENDED_HEADER = 'g'.charCodeAt(0)
@@ -501,7 +502,8 @@ async function extractTarGz(
           await file.close()
         }
         remaining -= size
-        if (normalizedPath.startsWith('bin/')) await markExecutable(targetPath)
+        const executable = expected?.name === 'bot-runtime' && (parseInt(readTarString(header, 100, 8), 8) & 0o111) !== 0
+        if (normalizedPath.startsWith('bin/') || executable) await markExecutable(targetPath)
       } else if (type === 53) {
         await mkdir(targetPath, { recursive: true })
       } else if (type === TAR_TYPE_SYMLINK) {

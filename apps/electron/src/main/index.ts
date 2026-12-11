@@ -99,6 +99,9 @@ import { ensureRustHttpApiServerReady, stopHttpApiServer } from './lib/http-api-
 import { createTray, destroyTray, getTray } from './tray'
 import { initializeRuntime } from './lib/runtime-init'
 import { ensureDshStartupRuntime } from './lib/dsh-startup-download'
+import { ensureBotRuntime, getInstalledBotRuntime } from './lib/bot-runtime-download'
+import { installFunctionalModule } from './lib/functional-module-manager'
+import { resolveDshNode } from './lib/dsh-runtime'
 import { getFunctionalModulesDir, seedDefaultSkills } from './lib/config-paths'
 import { ensureDefaultWorkspace, ensureInvestmentWorkspace, upgradeDefaultSkillsInWorkspaces, migrateLegacyAgentWorkspaceProjectDirectories } from './lib/agent-workspace-manager'
 import { formatBootstrapErrorDialog } from './lib/bootstrap-error'
@@ -510,11 +513,12 @@ function createWindow(): void {
   if (!launchBotAtStartup) loadMainWindowContent(mainWindow)
 }
 
-function createStartupWindow(): BrowserWindow {
+function createRuntimeProgressWindow(title: string, parent?: BrowserWindow): BrowserWindow {
   const settings = getSettings()
   syncNativeThemeSource(settings.themeMode, settings.themeStyle)
   const window = new BrowserWindow({
-    title: '正在启动 Copis',
+    title,
+    ...(parent ? { parent, modal: true } : {}),
     width: 440,
     height: 220,
     resizable: false,
@@ -525,10 +529,15 @@ function createStartupWindow(): BrowserWindow {
     webPreferences: { sandbox: true },
   })
   if (process.platform !== 'darwin') window.removeMenu()
-  startupWindow = window
   window.once('ready-to-show', () => {
     if (!getIsQuitting()) window.show()
   })
+  return window
+}
+
+function createStartupWindow(): BrowserWindow {
+  const window = createRuntimeProgressWindow('正在启动 Copis')
+  startupWindow = window
   window.on('close', (event) => {
     if (getIsQuitting()) return
     event.preventDefault()
@@ -536,6 +545,23 @@ function createStartupWindow(): BrowserWindow {
   })
   window.once('closed', () => { startupWindow = null })
   return window
+}
+
+function loadStartupProgressPage(window: BrowserWindow): Promise<void> {
+  return window.loadFile(app.isPackaged
+    ? join(__dirname, 'renderer', 'startup.html')
+    : join(app.getAppPath(), 'src', 'renderer', 'public', 'startup.html'))
+}
+
+function showRuntimeProgress(window: BrowserWindow, label: string, progress: number): void {
+  if (window.isDestroyed()) return
+  window.setProgressBar(progress)
+  void window.webContents.executeJavaScript(`(() => {
+    document.getElementById('status').textContent = ${JSON.stringify(label)};
+    const bar = document.querySelector('progress');
+    if (${progress} < 0) bar.removeAttribute('value');
+    else bar.value = ${progress};
+  })()`).catch(() => {})
 }
 
 function loadMainWindowContent(window: BrowserWindow): void {
@@ -605,10 +631,7 @@ async function bootstrap(): Promise<void> {
   app.on('activate', () => {
     if (!shouldSuppressVoiceDictationActivate()) showAndFocusMainWindow()
   })
-  const startupPath = app.isPackaged
-    ? join(__dirname, 'renderer', 'startup.html')
-    : join(app.getAppPath(), 'src', 'renderer', 'public', 'startup.html')
-  await safeAwait('加载启动页', () => splash.loadFile(startupPath))
+  await safeAwait('加载启动页', () => loadStartupProgressPage(splash))
   if (splash.isDestroyed() || getIsQuitting()) return
   if (app.isPackaged) {
     while (!splash.isDestroyed() && !getIsQuitting()) {
@@ -620,8 +643,7 @@ async function bootstrap(): Promise<void> {
           const label = `正在准备创造模式运行时 · ${percent}%`
           if (lastLabel === label) return
           lastLabel = label
-          splash.setProgressBar(payload.progress)
-          void splash.webContents.executeJavaScript(`document.getElementById('status').textContent = ${JSON.stringify(label)}`).catch(() => {})
+          showRuntimeProgress(splash, label, payload.progress)
         }})
         break
       } catch (error) {
@@ -634,8 +656,7 @@ async function bootstrap(): Promise<void> {
       }
     }
     if (splash.isDestroyed() || getIsQuitting()) return
-    splash.setProgressBar(-1)
-    void splash.webContents.executeJavaScript("document.getElementById('status').textContent = 'Copis 正在准备核心服务'").catch(() => {})
+    showRuntimeProgress(splash, 'Copis 正在准备核心服务', -1)
   }
   await ensureRustHttpApiServerReady()
   if (splash.isDestroyed() || getIsQuitting()) return
@@ -741,9 +762,42 @@ async function bootstrap(): Promise<void> {
   if (launchBotAtStartup) await activateBotMode()
 }
 
+async function prepareBotModeRuntime(): Promise<string> {
+  if (!app.isPackaged) return join(app.getAppPath(), 'dist', 'bot-runtime', 'app')
+  const rootDir = getFunctionalModulesDir()
+  const installed = getInstalledBotRuntime(rootDir)
+  const nodeReady = Boolean(resolveDshNode(rootDir))
+  if (installed && nodeReady) return installed
+
+  const existingSplash = startupWindow
+  const splash = existingSplash ?? createRuntimeProgressWindow('正在准备我的助理', mainWindow ?? undefined)
+  try {
+    if (!existingSplash) {
+      // 安装事务完成后关闭窗口，避免关闭窗口被误当成取消下载。
+      splash.setClosable(false)
+      await loadStartupProgressPage(splash)
+    }
+    let lastLabel = ''
+    const options: Parameters<typeof ensureBotRuntime>[0] = {
+      rootDir,
+      onProgress: ({ phase, detail, progress }) => {
+        if (phase === 'error') return
+        const label = `${detail} · ${Math.round(progress * 100)}%`
+        if (label === lastLabel) return
+        lastLabel = label
+        showRuntimeProgress(splash, label, progress)
+      },
+    }
+    if (!nodeReady) await installFunctionalModule({ name: 'node-runtime' }, options)
+    return await ensureBotRuntime(options)
+  } finally {
+    if (!existingSplash && !splash.isDestroyed()) splash.destroy()
+  }
+}
+
 async function activateBotMode(): Promise<void> {
   try {
-    await openBotMode(mainWindow, showAndFocusMainWindow)
+    await openBotMode(mainWindow, showAndFocusMainWindow, prepareBotModeRuntime)
   } catch (error) {
     if (getIsQuitting()) return
     dialog.showErrorBox('无法打开我的助理', error instanceof Error ? error.message : String(error))

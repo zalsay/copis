@@ -5,6 +5,16 @@ import { describe, expect, test } from 'bun:test'
 const buildScript = readFileSync(join(import.meta.dir, '..', 'build.ps1'), 'utf8')
 
 describe('Windows 构建脚本固定安装程序发布', () => {
+  test('Given Windows 正常构建 When 打包应用 Then 助理运行时由独立模块提供', () => {
+    const electronDir = join(import.meta.dir, '..', 'apps', 'electron')
+    const { scripts } = JSON.parse(readFileSync(join(electronDir, 'package.json'), 'utf8'))
+    const config = readFileSync(join(electronDir, 'electron-builder.yml'), 'utf8')
+    expect(buildScript).toContain('& $bunPath run dist:win')
+    expect(scripts['dist:win']).toStartWith('bun run build && ')
+    expect(scripts.build).not.toContain('build:bot-mode')
+    expect(config).not.toContain('  - from: dist/bot-runtime')
+    expect(config).toContain('  - from: bot-mode/preload.cjs\n    to: bot-mode/preload.cjs')
+  })
   test('先重命名固定文件，再调用 COS 安装包发布脚本', () => {
     expect(buildScript).toContain("'Copis-Setup.exe'")
     expect(buildScript).toContain('Move-Item -LiteralPath $installerPath -Destination $fixedInstallerPath -Force')

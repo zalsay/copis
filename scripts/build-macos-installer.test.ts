@@ -10,6 +10,17 @@ const rootPackage = JSON.parse(
 }
 
 describe('macOS 构建脚本固定安装程序发布', () => {
+  test('Given 正常构建 DMG When 打包应用 Then 助理仅打包窗口桥接', () => {
+    const electronDir = join(import.meta.dir, '..', 'apps', 'electron')
+    const appPackage = JSON.parse(readFileSync(join(electronDir, 'package.json'), 'utf8'))
+    const builderConfig = readFileSync(join(electronDir, 'electron-builder.yml'), 'utf8')
+
+    expect(appPackage.scripts['dist:mac']).toStartWith('bun run build && ')
+    expect(appPackage.scripts.build.split(' && ')).not.toContain('bun run build:bot-mode')
+    expect(builderConfig).not.toContain('  - from: dist/bot-runtime')
+    expect(builderConfig).toContain('  - from: bot-mode/preload.cjs\n    to: bot-mode/preload.cjs')
+  })
+
   test('macOS DMG 通过共享分发入口构建，并按目标架构定位应用', () => {
     expect(buildScript).toContain('bun run dist:mac --"$MAC_ARCH" --config.mac.target=dmg')
     expect(buildScript).toContain('APP_BUNDLE="$APP_DIR/out/mac/Copis.app"')

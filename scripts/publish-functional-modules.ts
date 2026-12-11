@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { desktopModuleInputs } from './prepare-desktop-extras'
+import { botRuntimeModuleInput } from './prepare-bot-runtime-module'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -53,6 +54,7 @@ const REQUIRED_PUBLISHED_MODULES = [
 
 async function main(): Promise<void> {
   const desktopExtras = hasFlag('--desktop-extras')
+  const botRuntimeOnly = hasFlag('--bot-runtime')
   const rustOnly = hasFlag('--rust') || process.env.COPIS_RUST_ONLY === '1'
   const officeCliOnly = hasFlag('--officecli') || process.env.COPIS_OFFICECLI_ONLY === '1'
   const nodeRuntimeOnly = hasFlag('--node-runtime') || process.env.COPIS_NODE_RUNTIME_ONLY === '1'
@@ -66,8 +68,8 @@ async function main(): Promise<void> {
   const platform = parsePlatform(getOption('--platform') ?? process.env.COPIS_MODULE_PLATFORM ?? process.platform)
   const arch = parseArchitecture(getOption('--arch') ?? process.env.COPIS_MODULE_ARCH ?? process.arch)
   if (chromeDesktopCliOnly && platform !== 'darwin') throw new Error('chrome-desktop-cli 仅支持 macOS (darwin)')
-  if (Number(desktopExtras) + Number(rustOnly) + Number(officeCliOnly) + Number(nodeRuntimeOnly) + Number(alipayBotOnly) + Number(playwrightCoreOnly) + Number(pythonRuntimeOnly) + Number(agentlyCliOnly) + Number(dshOnly) + Number(codexCliOnly) + Number(chromeDesktopCliOnly) > 1) {
-    throw new Error('--desktop-extras、--rust、--officecli、--node-runtime、--alipay-bot、--playwright-core、--python-runtime、--agently-cli、--dsh、--codex-cli 与 --chrome-desktop-cli 不能同时使用')
+  if (Number(desktopExtras) + Number(rustOnly) + Number(officeCliOnly) + Number(nodeRuntimeOnly) + Number(alipayBotOnly) + Number(playwrightCoreOnly) + Number(pythonRuntimeOnly) + Number(agentlyCliOnly) + Number(dshOnly) + Number(codexCliOnly) + Number(chromeDesktopCliOnly) + Number(botRuntimeOnly) > 1) {
+    throw new Error('功能模块单独发布选项不能同时使用')
   }
 
   const secretId = requiredEnv('COS_SECRET_ID')
@@ -150,7 +152,8 @@ async function main(): Promise<void> {
     const codexCliArchive = codexCliOnly
       ? getOption('--codex-cli-archive') ?? process.env.COPIS_CODEX_CLI_ARCHIVE?.trim() ?? join(electronDir, 'resources/codex-cli', `${platform}-${arch}.tar.gz`)
       : undefined
-    const modules = desktopExtras ? desktopModuleInputs(platform, arch, version) : applyFunctionalModuleVersionLocks(buildFunctionalModuleBinaryInputs({
+    const modules = botRuntimeOnly ? [botRuntimeModuleInput(platform, arch, getOption('--bot-runtime-archive'))]
+      : desktopExtras ? desktopModuleInputs(platform, arch, version) : applyFunctionalModuleVersionLocks(buildFunctionalModuleBinaryInputs({
       rustOnly,
       officeCliOnly,
       nodeRuntimeOnly,
@@ -205,10 +208,10 @@ async function main(): Promise<void> {
     }
     const releaseInput = {
       channel,
-      clientMinVersion: desktopExtras ? undefined : getOption('--client-min-version')
+      clientMinVersion: desktopExtras || botRuntimeOnly ? undefined : getOption('--client-min-version')
         ?? process.env.COPIS_MODULE_CLIENT_MIN_VERSION?.trim()
         ?? packageMetadata.version,
-      clientUpdate: desktopExtras ? undefined : readClientUpdate(),
+      clientUpdate: desktopExtras || botRuntimeOnly ? undefined : readClientUpdate(),
       clientUpdatePlatform: { platform, arch },
       publicBaseUrl,
       prefix,

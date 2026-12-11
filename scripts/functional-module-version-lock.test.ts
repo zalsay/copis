@@ -16,6 +16,7 @@ describe('功能模块版本锁', () => {
       'playwright-core': '1.62.1',
       'agently-cli': '1.0.17',
       dsh: '0.2.2-rc.2',
+      'bot-runtime': '0.4.6',
       'codex-cli': '0.154.1',
       'chrome-desktop-cli': '0.3.6',
     })

@@ -227,7 +227,7 @@ if (-not $SkipInstall) {
     }
 }
 
-Write-Host '正在构建 Windows 主程序及必需资源；可选组件由独立模块构建脚本生成。'
+Write-Host '正在构建 Windows 主程序及必需资源；助理运行时将在首次进入我的助理时下载。'
 Push-Location $appDir
 try {
     & $bunPath run dist:win

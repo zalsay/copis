@@ -69,6 +69,9 @@ files:
 
 # 通用额外资源
 extraResources:
+  # 助理运行时首次进入时下载，Electron 窗口桥接随应用分发。
+  - from: bot-mode/preload.cjs
+    to: bot-mode/preload.cjs
   # Copis 创造模式的 DSH 客户端插件。运行时会同步到用户 DSH profile，避免改写官方 DSH bundle。
   - from: dsh-plugins
     to: dsh-plugins

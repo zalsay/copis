@@ -38,13 +38,10 @@ async function connectCreationDsh() {
 const readDshHistory = createBotDshHistoryReader(connectCreationDsh)
 const readDshProjects = createBotDshProjectReader(connectCreationDsh)
 
-function runtimeDir(): string {
-  return join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'dist'), 'bot-runtime', 'app')
-}
-
-function startHost(): Promise<BotHost> {
+function startHost(prepareRuntime: () => Promise<string>): Promise<BotHost> {
   return hostStart ??= (async () => {
-    const runtime = runtimeDir()
+    const runtime = await prepareRuntime()
+    if (getIsQuitting()) throw new Error('Copis 正在退出')
     const entry = join(runtime, 'src', 'host.mjs')
     if (!existsSync(join(runtime, 'ui', 'dist', 'index.html'))) {
       throw new Error('助理运行时缺失。开发环境请先在 worktree 执行 bun run dev:bot。')
@@ -65,6 +62,7 @@ function startHost(): Promise<BotHost> {
     const port = await hostPort(join(data, 'host-port.json'))
     if (getIsQuitting()) throw new Error('Copis 正在退出')
     const node = resolveDshNode()
+    if (app.isPackaged && !node) throw new Error('助理需要 Copis 的 Node.js 运行环境')
     const env = withDshNodeRuntimeEnv({
       ...process.env,
       ...modelEnv,
@@ -154,10 +152,10 @@ export function focusBotMode(): boolean {
   return true
 }
 
-export function openBotMode(parent: BrowserWindow | null, onReturn: () => void): Promise<void> {
+export function openBotMode(parent: BrowserWindow | null, onReturn: () => void, prepareRuntime: () => Promise<string>): Promise<void> {
   if (focusBotMode()) return Promise.resolve()
   return windowStart ??= (async () => {
-    const host = await startHost()
+    const host = await startHost(prepareRuntime)
     if (getIsQuitting()) return
     const oldBounds = parent && !parent.isDestroyed() ? parent.getBounds() : { width: 1250, height: 850 }
     const backgroundColor = nativeTheme.shouldUseDarkColors ? '#1b1b1c' : '#ffffff'

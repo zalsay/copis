@@ -5,6 +5,7 @@ import type { FunctionalModuleArchitecture, FunctionalModuleClientUpdate, Functi
 import { buildFunctionalModuleRelease, type FunctionalModuleBinaryInput } from './functional-module-publisher'
 import { chromeDesktopEntrypoint, validateChromeDesktopArchive } from './prepare-chrome-desktop-module'
 import { getChromeCliOption } from './chrome-cli-options'
+import { botRuntimeModuleInput } from './prepare-bot-runtime-module'
 import { resolveFunctionalModulePrefix } from './functional-module-prefix'
 import { applyFunctionalModuleVersionLocks, loadFunctionalModuleVersionLocks } from './functional-module-version-lock'
 
@@ -31,9 +32,10 @@ const agentlyCliOnly = hasFlag('--agently-cli') || process.env.COPIS_AGENTLY_CLI
 const dshOnly = hasFlag('--dsh') || process.env.COPIS_DSH_ONLY === '1'
 const codexCliOnly = hasFlag('--codex-cli') || process.env.COPIS_CODEX_CLI_ONLY === '1'
 const chromeDesktopCliOnly = hasFlag('--chrome-cli') || hasFlag('--chrome-desktop-cli') || process.env.COPIS_CHROME_DESKTOP_CLI_ONLY === '1'
+const botRuntimeOnly = hasFlag('--bot-runtime')
 if (chromeDesktopCliOnly && platform !== 'darwin') throw new Error('chrome-desktop-cli 仅支持 macOS (darwin)')
-if (Number(rustOnly) + Number(officeCliOnly) + Number(nodeRuntimeOnly) + Number(alipayBotOnly) + Number(playwrightCoreOnly) + Number(pythonRuntimeOnly) + Number(agentlyCliOnly) + Number(dshOnly) + Number(codexCliOnly) + Number(chromeDesktopCliOnly) > 1) {
-  throw new Error('--rust、--officecli、--node-runtime、--alipay-bot、--playwright-core、--python-runtime、--agently-cli、--dsh、--codex-cli 与 --chrome-desktop-cli 不能同时使用')
+if (Number(rustOnly) + Number(officeCliOnly) + Number(nodeRuntimeOnly) + Number(alipayBotOnly) + Number(playwrightCoreOnly) + Number(pythonRuntimeOnly) + Number(agentlyCliOnly) + Number(dshOnly) + Number(codexCliOnly) + Number(chromeDesktopCliOnly) + Number(botRuntimeOnly) > 1) {
+  throw new Error('功能模块单独发布选项不能同时使用')
 }
 const prefix = resolveFunctionalModulePrefix({
   cliPrefix: getOption('--prefix'),
@@ -50,7 +52,11 @@ if (!publicBaseUrl) throw new Error('缺少 COS_PUBLIC_BASE_URL 或 --public-bas
 
 const modules: FunctionalModuleBinaryInput[] = []
 
-if (!officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !dshOnly && !codexCliOnly && !chromeDesktopCliOnly) {
+if (botRuntimeOnly) {
+  modules.push(botRuntimeModuleInput(platform, arch, getOption('--bot-runtime-archive')))
+}
+
+if (!botRuntimeOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !dshOnly && !codexCliOnly && !chromeDesktopCliOnly) {
   const rustBinary = getOption('--rust-binary')
     ?? process.env.COPIS_RUST_HTTP_API_BINARY
     ?? join(repoRoot, 'native/http-api-server/target/release', binaryName('copis-http-api-server', platform))
@@ -64,7 +70,7 @@ if (!officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly 
   })
 }
 
-if (!rustOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !dshOnly && !codexCliOnly && !chromeDesktopCliOnly) {
+if (!botRuntimeOnly && !rustOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !dshOnly && !codexCliOnly && !chromeDesktopCliOnly) {
   const officeCliBinary = getOption('--officecli-binary')
     ?? process.env.COPIS_OFFICECLI_BINARY
     ?? join(electronDir, 'resources/bin', binaryName('officecli', platform))
@@ -78,7 +84,7 @@ if (!rustOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !p
   })
 }
 
-if (!rustOnly && !officeCliOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !dshOnly && !codexCliOnly && !chromeDesktopCliOnly) {
+if (!botRuntimeOnly && !rustOnly && !officeCliOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !dshOnly && !codexCliOnly && !chromeDesktopCliOnly) {
   const nodeRuntimeArchive = getOption('--node-runtime-archive')
     ?? process.env.COPIS_NODE_RUNTIME_ARCHIVE
     ?? join(electronDir, 'resources/node-runtime', `${platform}-${arch}.tar.gz`)
@@ -94,7 +100,7 @@ if (!rustOnly && !officeCliOnly && !alipayBotOnly && !playwrightCoreOnly && !pyt
   })
 }
 
-if (!rustOnly && !officeCliOnly && !nodeRuntimeOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !dshOnly && !codexCliOnly && !chromeDesktopCliOnly) {
+if (!botRuntimeOnly && !rustOnly && !officeCliOnly && !nodeRuntimeOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !dshOnly && !codexCliOnly && !chromeDesktopCliOnly) {
   const alipayBotArchive = getOption('--alipay-bot-archive')
     ?? process.env.COPIS_ALIPAY_BOT_ARCHIVE
     ?? join(electronDir, 'resources/alipay-bot', `${platform}-${arch}.tar.gz`)
@@ -110,7 +116,7 @@ if (!rustOnly && !officeCliOnly && !nodeRuntimeOnly && !playwrightCoreOnly && !p
   })
 }
 
-if (!rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !pythonRuntimeOnly && !agentlyCliOnly && !dshOnly && !codexCliOnly && !chromeDesktopCliOnly) {
+if (!botRuntimeOnly && !rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !pythonRuntimeOnly && !agentlyCliOnly && !dshOnly && !codexCliOnly && !chromeDesktopCliOnly) {
   const playwrightCoreArchive = getOption('--playwright-core-archive')
     ?? process.env.COPIS_PLAYWRIGHT_CORE_ARCHIVE
     ?? join(electronDir, 'resources/playwright-core/playwright-core.tar.gz')
@@ -126,7 +132,7 @@ if (!rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !python
   })
 }
 
-if (!rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !agentlyCliOnly && !dshOnly && !codexCliOnly && !chromeDesktopCliOnly) {
+if (!botRuntimeOnly && !rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !agentlyCliOnly && !dshOnly && !codexCliOnly && !chromeDesktopCliOnly) {
   const pythonRuntimeArchive = getOption('--python-runtime-archive')
     ?? process.env.COPIS_PYTHON_RUNTIME_ARCHIVE
     ?? join(electronDir, 'resources/python-runtime', `${platform}-${arch}.tar.gz`)
@@ -142,7 +148,7 @@ if (!rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwr
   })
 }
 
-if (!rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !dshOnly && !codexCliOnly && !chromeDesktopCliOnly) {
+if (!botRuntimeOnly && !rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !dshOnly && !codexCliOnly && !chromeDesktopCliOnly) {
   const agentlyCliArchive = getOption('--agently-cli-archive')
     ?? process.env.COPIS_AGENTLY_CLI_ARCHIVE
     ?? join(electronDir, 'resources/agently-cli', `${platform}-${arch}.tar.gz`)
@@ -158,7 +164,7 @@ if (!rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwr
   })
 }
 
-if (!rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !codexCliOnly && !chromeDesktopCliOnly) {
+if (!botRuntimeOnly && !rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !codexCliOnly && !chromeDesktopCliOnly) {
   const dshArchive = getOption('--dsh-archive')
     ?? process.env.COPIS_DSH_ARCHIVE
     ?? join(electronDir, 'resources/dsh', `${platform}-${arch}.tar.gz`)
@@ -192,7 +198,7 @@ if (codexCliOnly) {
 
 const chromeVersion = loadFunctionalModuleVersionLocks()['chrome-desktop-cli']
 const requestedChromeVersion = getChromeCliOption('version') ?? process.env.COPIS_CHROME_DESKTOP_CLI_VERSION
-if (platform === 'darwin' && !rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !dshOnly && !codexCliOnly) {
+if (!botRuntimeOnly && platform === 'darwin' && !rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !dshOnly && !codexCliOnly) {
   if (requestedChromeVersion && requestedChromeVersion !== chromeVersion) throw new Error(`Chrome 模块版本必须与版本锁一致: ${chromeVersion}`)
   const archive = getChromeCliOption('archive')
     ?? process.env.COPIS_CHROME_DESKTOP_CLI_ARCHIVE
@@ -212,10 +218,10 @@ if (platform === 'darwin' && !rustOnly && !officeCliOnly && !nodeRuntimeOnly && 
 
 const release = buildFunctionalModuleRelease({
   channel,
-  clientMinVersion: getOption('--client-min-version')
+  clientMinVersion: botRuntimeOnly ? undefined : getOption('--client-min-version')
     ?? process.env.COPIS_MODULE_CLIENT_MIN_VERSION
     ?? packageMetadata.version,
-  clientUpdate: readClientUpdate(),
+  clientUpdate: botRuntimeOnly ? undefined : readClientUpdate(),
   clientUpdatePlatform: { platform, arch },
   publicBaseUrl,
   prefix,

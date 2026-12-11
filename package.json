@@ -24,6 +24,7 @@
     "prepare:agently-cli-module": "bun run scripts/prepare-agently-cli-module.ts",
     "prepare:chrome-desktop-cli-module": "bun run scripts/prepare-chrome-desktop-module.ts",
     "prepare:dsh-module": "bun run scripts/prepare-dsh-module.ts",
+    "prepare:bot-runtime-module": "bun run scripts/prepare-bot-runtime-module.ts",
     "prepare:codex-cli-module": "bun run scripts/prepare-codex-cli-module.ts",
     "prepare:officecli-module": "bun run scripts/prepare-officecli-module.ts",
     "build:functional-module-manifest": "bun run scripts/build-functional-module-manifest.ts",
