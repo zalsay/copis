@@ -59,6 +59,9 @@ export const COPIS_DSH_API_KEY_ENV = 'COPIS_API_KEY'
 
 /** DSH 访问本机 Working 模型代理时使用的长期 capability 环境变量。 */
 export const COPIS_DSH_WORKING_CAPABILITY_ENV = 'COPIS_DSH_WORKING_CAPABILITY'
+export const COPIS_BOT_DSH_PROFILE = 'ds-bot'
+const COPIS_BOT_MODEL_ID = 'auto'
+export const COPIS_BOT_MODEL_REF = `${COPIS_WORKING_CHANNEL_ID}/${COPIS_BOT_MODEL_ID}`
 /** DeepSeek 内置模型在 DSH 中使用的默认上下文窗口（990K tokens）。 */
 export const COPIS_DSH_DEEPSEEK_DEFAULT_CONTEXT_WINDOW = 990_000
 
@@ -229,7 +232,7 @@ export interface ResolveDshModelOptions {
   dshHomeDir?: string
 }
 
-let activeDshWorkingCapability: { baseURL: string; capability: string } | undefined
+const activeDshWorkingCapabilities: Partial<Record<'creation' | 'bot', { baseURL: string; capability: string }>> = {}
 
 /** 将 Copis 全局思考设置映射为 DSH Responses 请求使用的 effort。 */
 export function resolveDshWorkingReasoningEffort(
@@ -239,11 +242,11 @@ export function resolveDshWorkingReasoningEffort(
   return level === 'off' ? 'none' : level
 }
 
-async function resolveDshWorkingCapability(baseURL: string, reasoningEffort: string): Promise<string> {
+async function resolveDshWorkingCapability(baseURL: string, reasoningEffort?: string): Promise<string> {
   const normalizedBaseURL = baseURL.replace(/\/+$/, '')
-  if (activeDshWorkingCapability?.baseURL === normalizedBaseURL) {
-    return activeDshWorkingCapability.capability
-  }
+  const mode = reasoningEffort === undefined ? 'bot' : 'creation'
+  const cached = activeDshWorkingCapabilities[mode]
+  if (cached?.baseURL === normalizedBaseURL) return cached.capability
 
   const internalToken = await resolveHttpApiInternalToken()
   const response = await fetch(`${normalizedBaseURL}/api/internal/dsh-model-capability`, {
@@ -262,8 +265,25 @@ async function resolveDshWorkingCapability(baseURL: string, reasoningEffort: str
   if (!capability) {
     throw new Error('DSH Working capability 响应无效')
   }
-  activeDshWorkingCapability = { baseURL: normalizedBaseURL, capability }
+  activeDshWorkingCapabilities[mode] = { baseURL: normalizedBaseURL, capability }
   return capability
+}
+
+async function resolveBotModelConfig(): Promise<DshUnifiedModelConfig> {
+  const baseURL = getWorkingApiClient().baseUrl.replace(/\/+$/, '')
+  const capability = await resolveDshWorkingCapability(baseURL)
+  return {
+    providerRoute: COPIS_WORKING_CHANNEL_ID,
+    displayName: 'Copis 内置模型',
+    defaultModelId: COPIS_BOT_MODEL_ID,
+    protocol: 'openai-responses',
+    baseURL: `${baseURL}${COPIS_WORKING_MODEL_ENDPOINT_PATH}`,
+    apiKey: capability,
+    apiKeyEnv: COPIS_DSH_WORKING_CAPABILITY_ENV,
+    models: [{ id: COPIS_BOT_MODEL_ID, name: 'AI分配' }],
+    env: { [COPIS_DSH_WORKING_CAPABILITY_ENV]: capability },
+    credentialsRefs: {},
+  }
 }
 
 async function resolveDshWorkingProviders(): Promise<DshWorkingProviderConfig[]> {
@@ -569,8 +589,9 @@ export function applyDshModelConfig(
   const legacyLlmConfig = settingsDoc.toJS()?.['llm-pi-ai'] ?? {}
   const llmEntry = patchItems.find((item) => item?.id === 'llm-pi-ai')
   const profileLlmConfig = llmEntry?.config ?? {}
-  const oldProviders = legacyLlmConfig.providers ?? {}
-  const existingProviders = profileLlmConfig.providers ?? oldProviders
+  const isBotProfile = profileName === COPIS_BOT_DSH_PROFILE && config.defaultModelId === COPIS_BOT_MODEL_ID
+  const oldProviders = isBotProfile ? {} : legacyLlmConfig.providers ?? {}
+  const existingProviders = isBotProfile ? {} : profileLlmConfig.providers ?? oldProviders
   const providers = { ...existingProviders }
 
   // copis-custom-* 是 Copis 托管路由：删除或撤销密钥后必须清除整个路由。
@@ -613,6 +634,8 @@ export function applyDshModelConfig(
       ...('reasoning' in provider && provider.reasoning !== undefined ? { reasoning: provider.reasoning } : {}),
       models: mergeDshProviderModels(provider, previous, previouslyManaged[provider.providerRoute] ?? [], oldProviders[provider.providerRoute] ?? {}),
       ...(provider.defaultContextWindow !== undefined ? { defaultContextWindow: provider.defaultContextWindow } : {}),
+      // 遇到不确定的上游失败时，避免换一个幂等键自动重发。
+      ...(isBotProfile ? { retryPolicy: { mode: 'normal', maxRetries: 0 } } : {}),
     }
     managedModels[provider.providerRoute] = provider.models.map((model) => model.id)
   }
@@ -701,6 +724,12 @@ export function applyDshModelConfig(
   } else {
     patchItems.push(disabledDeepSeekAdapterEntry)
   }
+  if (isBotProfile) {
+    const accountIdx = patchItems.findIndex((item) => item?.id === 'llm-deepseek-account')
+    const accountEntry = { id: 'llm-deepseek-account', disabled: true }
+    if (accountIdx === -1) patchItems.push(accountEntry)
+    else patchItems[accountIdx] = accountEntry
+  }
 
   // 直接更新官方持久化 Profile；legacy 启动导入与热重载使用完全相同的目录。
   const llmIndex = patchItems.findIndex((item) => item?.id === 'llm-pi-ai')
@@ -722,7 +751,7 @@ export async function syncCopisModelConfigToDsh(options: {
 } = {}): Promise<DshUnifiedModelConfig> {
   const dshHomeDir = options.dshRootDir || getDshHomeDir()
   const profile = options.profile || 'copis'
-  const config = await resolveDshUnifiedModelConfig({
+  const config = profile === COPIS_BOT_DSH_PROFILE ? await resolveBotModelConfig() : await resolveDshUnifiedModelConfig({
     channelId: options.channelId,
     modelId: options.modelId,
     dshHomeDir,

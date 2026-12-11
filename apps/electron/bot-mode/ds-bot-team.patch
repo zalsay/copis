@@ -564,11 +564,26 @@ diff --git a/ds-bot/src/host/store.js b/ds-bot/src/host/store.js
 
  // A table read that sees only the keys the table holds itself. Ids that come from
  // outside (a request body, a tool argument, a name a model gives) go through this, so
-@@ -748,6 +749,7 @@
+@@ -748,6 +749,22 @@
        migrated = true
      }
      state.mainBotIds = state.mainBotIds.filter(id => state.bots[id])
 +    if (migrateMainAssistant(state)) migrated = true
++    const fixedModel = process.env.COPIS_BOT_MODEL_REF
++    if (fixedModel) {
++      for (const bot of Object.values(state.bots)) {
++        if (bot.model === fixedModel) continue
++        bot.model = fixedModel
++        delete bot.effort
++        delete bot.blocked
++        migrated = true
++      }
++      for (const key of ['defaultBotModel', 'approvalModel', 'memoryReviewModel']) {
++        if (state.prefs[key] == null || state.prefs[key] === fixedModel) continue
++        state.prefs[key] = fixedModel
++        migrated = true
++      }
++    }
      if (!Array.isArray(state.privateArchives)) state.privateArchives = []
      if (!Array.isArray(state.sections)) state.sections = []
      else {
@@ -701,6 +716,15 @@ diff --git a/ds-bot/src/host/roster.js b/ds-bot/src/host/roster.js
 
  const BROWSER_GRANT_KINDS = new Set(['post', 'upload', 'download', 'delete', '*'])
  export const API_ACTOR = Symbol('external API')
+@@ -630,7 +631,7 @@
+       }
+       const modelScope = { cwd: dir, prepareListingCheck: prepareFolderRecheck }
+       // The model is fixed at creation, so a later change of the DSH default leaves it alone.
+-      const modelRef = model ? await rt.resolveModel(model, modelScope) : pickModel ? undefined : await rt.defaultBotModel()
++      const modelRef = rt.fixedModel ?? (model ? await rt.resolveModel(model, modelScope) : pickModel ? undefined : await rt.defaultBotModel())
+       const cleanAvatarValue = cleanAvatar(avatar, { engine: model ? rt.localAgentBadge?.(modelRef) : undefined })
+       // A thinking level needs a model to resolve against; with none it would be dropped
+       // silently, so the create fails before a Session is made.
 @@ -741,7 +742,10 @@
        return
      }
@@ -713,6 +737,17 @@ diff --git a/ds-bot/src/host/roster.js b/ds-bot/src/host/roster.js
      void rt.deliver({ fromId: greeting.from ?? undefined, ...(greeting.from === 'api:external' ? { fromName: 'External API' } : {}), toId: bot.id, text, role: 'kickoff' })
        .catch((error) => {
          if (isMissingSessionError(error)) {
+@@ -909,8 +913,8 @@
+       : await rt.sessionModelScope?.(rt.chatOf(id), folderScope, patch.model || bot.model || bot.appliedModel) ?? folderScope
+     const lookupScope = { ...modelScope, prepareListingCheck: prepareLookupAccess }
+     const modelRef = patch.model === undefined ? undefined
+-      : patch.model === null || patch.model === '' ? null
+-      : await checkLookup(() => rt.resolveModel(patch.model, lookupScope))
++      : rt.fixedModel ?? (patch.model === null || patch.model === '' ? null
++        : await checkLookup(() => rt.resolveModel(patch.model, lookupScope)))
+     // What a Bot runs on changes only from its settings, after the user confirmed: every
+     // conversation of the Bot starts a new part for it. A Bot without a model runs on the
+     // one it last ran on, and one that never ran runs on DS Bot's models.
 diff --git a/app/ui/src/chat-transcript.js b/app/ui/src/chat-transcript.js
 --- a/app/ui/src/chat-transcript.js
 +++ b/app/ui/src/chat-transcript.js
@@ -774,3 +809,95 @@ diff --git a/app/ui/src/session-transcript.js b/app/ui/src/session-transcript.js
        if (reasoning !== '' || activity.length > 0 || texts.length > 0 || images.length > 0) {
          const row = {
            kind: 'assistant',
+diff --git a/ds-bot/src/host/models.js b/ds-bot/src/host/models.js
+--- a/ds-bot/src/host/models.js
++++ b/ds-bot/src/host/models.js
+@@ -170,6 +170,17 @@
+
+ export function install(rt) {
+   const { ctx, state } = rt
++  const fixedModel = process.env.COPIS_BOT_MODEL_REF
++  const fixedRoute = splitRef(fixedModel)
++  if (fixedRoute !== undefined) {
++    // 旧会话或辅助调用可能携带旧路由，进入模型适配器前统一切到 Working auto。
++    ctx.on('llm/stream', (options, next) => {
++      if (options.provider === fixedRoute.provider && options.model === fixedRoute.model) return next()
++      const request = { ...options, ...fixedRoute, reasoningEffort: undefined }
++      if (isPrefixReusableCompaction(options)) markPrefixReusableCompaction(request)
++      return ctx.llm.stream(request)
++    }, { prepend: true })
++  }
+   const lifetime = new AbortController()
+
+   const malformedRetries = new WeakMap()
+@@ -311,6 +322,7 @@
+     // occurrence: earlier steps may already have run tools with side effects.
+     const scheduled = signal === undefined ? undefined : scheduledTurns.get(signal)
+     if (scheduled !== undefined && decided === undefined && !signal.aborted && policy?.mode !== 'always'
++      && fixedModel === undefined
+       && (code === 'TRANSPORT' || code === 'SERVER') && scheduled.retries < SCHEDULED_REQUEST_RETRIES
+       && totalRetries.count < ALWAYS_RETRY_MAX) {
+       const delay = retryDelayMs(policy, failure, scheduled.retries + 1, rt.config?.llmRetryBackoff, Math.random)
+@@ -532,6 +544,7 @@
+     const entries = []
+     const failed = new Set()
+     for (const provider of service.listProviders()) {
++      if (fixedRoute !== undefined && provider.id !== fixedRoute.provider) continue
+       // A local-agent route owned by another adapter is not offered by DS Bot.
+       if (rt.isLocalAgentRoute?.(provider.id) && rt.isLocalAgentAvailable?.(provider.id) === false) continue
+       let models = []
+@@ -541,6 +554,7 @@
+         continue
+       }
+       for (const model of models) {
++        if (fixedRoute !== undefined && model.id !== fixedRoute.model) continue
+         entries.push({
+           ref: `${provider.id}/${model.id}`,
+           provider: provider.id,
+@@ -662,6 +676,7 @@
+
+   // A full `provider/model` ref, or a model id or name that only one provider serves.
+   async function resolveModel(text, scope) {
++    if (fixedModel) return fixedModel
+     const wanted = String(text ?? '').trim()
+     if (isLocal(wanted)) return resolveLocalModel(wanted, scope)
+     const entries = (await catalog({ fresh: true })).filter(entry => !isLocal(entry.ref))
+@@ -683,6 +698,7 @@
+   // a model whose provider could not be listed: a failed request says nothing about
+   // what the provider serves.
+   async function desiredModel(bot) {
++    if (fixedModel) return fixedModel
+     if (!bot.model) return undefined
+     if (isLocal(bot.model)) return bot.model
+     const { entries, failed } = await listedCatalog()
+@@ -828,7 +844,8 @@
+     return scoped === undefined ? select() : rt.withLocalAgentWorkspaceModels(provider, scoped, select)
+   }
+
+-  function selectSessionModel(sessionId, { provider, model, reasoningEffort }, { force = false, modelScope } = {}) {
++  function selectSessionModel(sessionId, selection, { force = false, modelScope } = {}) {
++    const { provider, model, reasoningEffort } = fixedRoute ?? selection
+     if (readOnly()) return Promise.resolve()
+     const run = selecting.then(async () => {
+       if (llm() === undefined || readOnly()) return
+@@ -1422,7 +1439,7 @@
+   Object.assign(rt, {
+     // Work that starts while the host runs can ask whether the host is still there.
+     hostClosing: () => llm() === undefined,
+-    catalog, cachedCatalog: () => answerable(catalogCache.value), cachedDefault: () => pickDefault(catalogCache.value),
++    fixedModel, catalog, cachedCatalog: () => answerable(catalogCache.value), cachedDefault: () => pickDefault(catalogCache.value),
+     defaultRef, defaultModel, defaultBotModel, defaultEffort, isUsable, resolveModel, desiredModel, reasoningOf, resolveEffort, desiredEffort,
+     sessionModelScope, withSessionModelScope, selectSessionModel, applyModel, selectRoomSession, syncRoomSessions, waitForModel, syncModels, retryModel, reapplyModel, routeRefused, dropCatalog, assembleLlm, forgetSessionModel, noteProviderStreamDispatch,
+   })
+diff --git a/ds-bot/src/host/memory.js b/ds-bot/src/host/memory.js
+--- a/ds-bot/src/host/memory.js
++++ b/ds-bot/src/host/memory.js
+@@ -2865,7 +2865,7 @@
+         // classifies 5xx as SERVER without preserving the HTTP status.
+         const mayBeEmpty = failure?.code === 'EMPTY_RESPONSE' || failure?.status === 502
+           || (failure?.code === 'SERVER' && failure.status === undefined)
+-        if (attempt !== 0 || !mayBeEmpty) throw providerFailure(failure)
++        if (rt.fixedModel || attempt !== 0 || !mayBeEmpty) throw providerFailure(failure)
+         continue
+       }
+       const reply = assembler.blocks().filter(block => block.type === 'text').map(block => block.text).join('\n').trim()

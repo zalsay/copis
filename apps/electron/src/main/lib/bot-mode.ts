@@ -8,7 +8,7 @@ import { createBotDshHistoryReader } from './bot-dsh-history'
 import { createBotDshProjectReader } from './bot-dsh-projects'
 import { getConfigDir, getDshHomeDir } from './config-paths'
 import { generateDshSessionCookie, readDshBrowserSessionSecret, startDshCordisServer } from './dsh-cordis-service'
-import { syncCopisModelConfigToDsh } from './dsh-model-config'
+import { COPIS_BOT_DSH_PROFILE, COPIS_BOT_MODEL_REF, syncCopisModelConfigToDsh } from './dsh-model-config'
 import { resolveDshNode, withDshNodeRuntimeEnv } from './dsh-runtime'
 import { HTTP_API_PORT, waitForHttpApiHealth } from './http-api-server'
 
@@ -55,7 +55,7 @@ function startHost(): Promise<BotHost> {
     try {
       // 开发启动只拉起 Rust 进程，等监听后再申请 Working 模型凭据。
       if (!await waitForHttpApiHealth(HTTP_API_PORT)) throw new Error('Copis HTTP API 尚未就绪')
-      const modelConfig = await syncCopisModelConfigToDsh({ dshRootDir: data, profile: 'ds-bot' })
+      const modelConfig = await syncCopisModelConfigToDsh({ dshRootDir: data, profile: COPIS_BOT_DSH_PROFILE })
       modelEnv = modelConfig.env
       console.log('[Bot] 已同步 Copis 模型配置')
     } catch {
@@ -76,6 +76,7 @@ function startHost(): Promise<BotHost> {
       DS_BOT_APP: '1',
       DS_BOT_USER_DSH_HOME: getDshHomeDir(),
       DS_BOT_UI_DIR: join(runtime, 'ui', 'dist'),
+      COPIS_BOT_MODEL_REF,
       COPIS_DSH_HISTORY_ENABLED: '1',
       DS_BOT_TELEMETRY_DISABLED: '1',
       DSH_TELEMETRY_DISABLED: '1',

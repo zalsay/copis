@@ -63,6 +63,37 @@ describe('dsh-model-config', () => {
   let modelConfigModule: typeof import('./dsh-model-config')
   let channelManagerModule: typeof import('./channel-manager')
 
+  test('Given 助理曾使用其他渠道 When 同步模型 Then 助理只注册 Working auto，创造模式仍可选 export', async () => {
+    const botHome = join(tempHome, 'bot-auto')
+    const legacy = await modelConfigModule.resolveDshUnifiedModelConfig({ channelId: COPIS_WORKING_DEEPSEEK_CHANNEL_ID })
+    modelConfigModule.applyDshModelConfig(legacy, botHome, 'ds-bot')
+    const config = await modelConfigModule.syncCopisModelConfigToDsh({
+      dshRootDir: botHome,
+      profile: 'ds-bot',
+      channelId: COPIS_WORKING_CHANNEL_ID,
+      modelId: COPIS_WORKING_EXPERT_MODEL_ID,
+    })
+    const settings = parseDocument(readFileSync(join(botHome, 'settings.yaml'), 'utf8')).toJS()
+    const patch = parseDocument(readFileSync(join(botHome, 'profiles', 'ds-bot', 'cordis.patch.yml'), 'utf8')).toJS()
+    expect(config.defaultModelId).toBe('auto')
+    expect(config.env.COPIS_DSH_WORKING_CAPABILITY).toBe('dsh-bot-test-capability')
+    expect(Object.keys(settings['llm-pi-ai'].providers)).toEqual([COPIS_WORKING_CHANNEL_ID])
+    expect(patch.find((entry: { id: string }) => entry.id === 'llm-pi-ai').config.providers[COPIS_WORKING_CHANNEL_ID]).toMatchObject({
+      api: 'openai-responses',
+      displayName: 'Copis 内置模型',
+      baseURL: 'http://127.0.0.1:9000/api/internal/working-model/v1',
+      models: [{ id: 'auto', name: 'AI分配' }],
+      retryPolicy: { mode: 'normal', maxRetries: 0 },
+    })
+    expect(settings['agent-default-model']).toEqual({ provider: COPIS_WORKING_CHANNEL_ID, model: 'auto' })
+
+    const creationConfig = await modelConfigModule.resolveDshUnifiedModelConfig({
+      channelId: COPIS_WORKING_CHANNEL_ID,
+      modelId: COPIS_WORKING_EXPERT_MODEL_ID,
+    })
+    expect(creationConfig.defaultModelId).toBe(COPIS_WORKING_EXPERT_MODEL_ID)
+  })
+
   beforeAll(async () => {
     tempHome = mkdtempSync(join(tmpdir(), 'copis-test-dsh-model-'))
     process.env.HOME = tempHome
@@ -71,7 +102,9 @@ describe('dsh-model-config', () => {
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input) === 'http://127.0.0.1:9000/api/internal/dsh-model-capability') {
         expect(new Headers(init?.headers).get('X-Copis-Internal-Token')).toBe('test-internal-token')
-        expect(JSON.parse(String(init?.body))).toEqual({ reasoningEffort: 'high' })
+        const request = JSON.parse(String(init?.body))
+        if (Object.keys(request).length === 0) return Response.json({ capability: 'dsh-bot-test-capability' })
+        expect(request).toEqual({ reasoningEffort: 'high' })
         return Response.json({ capability: 'dsh-test-capability' })
       }
       throw new Error(`未预期的 DSH capability 请求: ${String(input)}`)
