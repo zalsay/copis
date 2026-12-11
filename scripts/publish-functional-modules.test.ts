@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { FunctionalModuleManifest } from '@copis/shared'
+import { BOT_RUNTIME_ENTRYPOINT, type FunctionalModuleManifest } from '@copis/shared'
+import versions from './functional-module-versions.json'
 import { mergeFunctionalModuleManifests } from './functional-module-manifest-merge'
 import {
   buildFunctionalModuleBinaryInputs,
@@ -19,7 +20,7 @@ import {
   writePublishedManifest,
 } from './publish-functional-modules'
 
-function createCompleteManifest(): FunctionalModuleManifest {
+function createCompleteManifest(platformKey = 'darwin-arm64'): FunctionalModuleManifest {
   const artifact = (format: 'binary' | 'tar.gz', entrypoint: string) => ({
     version: '1.0.0',
     url: `https://download.example.com/${entrypoint}`,
@@ -34,7 +35,7 @@ function createCompleteManifest(): FunctionalModuleManifest {
     schema: 1,
     channel: 'stable',
     platforms: {
-      'darwin-arm64': {
+      [platformKey]: {
         modules: {
           'rust-http-api': artifact('binary', 'bin/copis-http-api-server'),
           officecli: artifact('binary', 'bin/officecli'),
@@ -49,6 +50,58 @@ function createCompleteManifest(): FunctionalModuleManifest {
     },
   }
 }
+
+test.each([
+  ['darwin', 'arm64', 'win32-x64'],
+  ['win32', 'x64', 'darwin-arm64'],
+])('%s/%s 助理模块版本已发布时跳过 COS 写入，并将远端完整清单回写到本地', async (platform, arch, otherPlatform) => {
+  const root = mkdtempSync(join(tmpdir(), 'copis-functional-module-bot-only-'))
+  const platformKey = `${platform}-${arch}`
+  const manifest = createCompleteManifest(otherPlatform)
+  const { modules } = createCompleteManifest(platformKey).platforms[platformKey]!
+  modules['bot-runtime'] = {
+    version: versions['bot-runtime'],
+    url: `https://download.example.com/stable/${platformKey}/bot-runtime-${versions['bot-runtime']}.tar.gz`,
+    sha256: 'b'.repeat(64),
+    size: 100,
+    format: 'tar.gz',
+    entrypoint: BOT_RUNTIME_ENTRYPOINT,
+    required: false,
+  }
+  manifest.platforms[platformKey] = { modules }
+  const server = Bun.serve({ port: 0, fetch: () => Response.json(manifest) })
+  try {
+    const archive = join(root, 'bot-runtime.tar.gz')
+    const output = join(root, 'manifest.json')
+    const preload = join(root, 'block-cos.ts')
+    writeFileSync(archive, 'local bot runtime archive')
+    writeFileSync(output, '{}')
+    const cosSdk = Bun.resolveSync('cos-nodejs-sdk-v5', import.meta.dir)
+    writeFileSync(preload, `
+      import Cos from ${JSON.stringify(cosSdk)}
+      Cos.prototype.headObject = Cos.prototype.putObject = () => { throw new Error('跳过发布时不应请求 COS 对象') }
+    `)
+    const child = Bun.spawn([
+      'bun', 'run', '--no-env-file', '--preload', preload, 'scripts/publish-functional-modules.ts',
+      '--bot-runtime', '--bot-runtime-archive', archive,
+      '--platform', platform, '--arch', arch, '--channel', 'stable',
+      '--bucket-url', 'https://bucket.cos.ap-shanghai.myqcloud.com',
+      '--public-base-url', `http://127.0.0.1:${server.port}`,
+      '--manifest-output', output,
+    ], {
+      env: { ...process.env, COS_SECRET_ID: 'test-id', COS_SECRET_KEY: 'test-key' },
+      stdout: 'ignore',
+      stderr: 'pipe',
+    })
+    const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
+
+    expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: '' })
+    expect(JSON.parse(readFileSync(output, 'utf8'))).toEqual(manifest)
+  } finally {
+    server.stop(true)
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 describe('功能模块发布脚本 --rust', () => {
   test('发布前拒绝当前平台缺少必要模块的 manifest', () => {

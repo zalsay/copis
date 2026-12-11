@@ -245,6 +245,16 @@ async function main(): Promise<void> {
     for (const module of skippedLockedModules) {
       console.log(`[publish:functional-modules] ${module.module} 版本锁定为 ${module.version}，COS 已是相同或更高版本，跳过发布`)
     }
+    const manifestOutput = getOption('--manifest-output')
+    if (existingManifest && modulesToPublish.length === 0) {
+      assertPublishedManifestComplete(existingManifest, platform, arch)
+      const manifestEntry = buildFunctionalModuleManifestUpload({ channel, publicBaseUrl, prefix, manifest: existingManifest })
+      if (manifestOutput) {
+        writePublishedManifest(manifestOutput, manifestEntry.body!)
+        console.log(`[publish:functional-modules] 已同步现有 COS manifest: ${resolve(manifestOutput)}`)
+      }
+      return
+    }
     const modulesForRelease = rustOnly
       ? advanceFunctionalModuleVersions(
         modulesToPublish,
@@ -289,7 +299,6 @@ async function main(): Promise<void> {
     }
 
     await publishFunctionalModuleRelease(releaseToPublish, client)
-    const manifestOutput = getOption('--manifest-output')
     if (manifestOutput) {
       writePublishedManifest(manifestOutput, mergedManifestBody)
       console.log(`[publish:functional-modules] 已同步最终 manifest: ${resolve(manifestOutput)}`)
