@@ -22,7 +22,6 @@ var __toCommonJS = (from) => {
   __moduleCache.set(from, entry);
   return entry;
 };
-var __commonJS = (cb, mod) => () => (mod || cb((mod = { exports: {} }).exports, mod), mod.exports);
 var __export = (target, all) => {
   for (var name in all)
     __defProp(target, name, {
@@ -33,1012 +32,23 @@ var __export = (target, all) => {
     });
 };
 
-// ../../../../../../dev/copis/node_modules/jotai/vanilla/internals.js
-var require_internals = __commonJS((exports2) => {
-  function _arrayLikeToArray(r, a) {
-    (a == null || a > r.length) && (a = r.length);
-    for (var e = 0, n = Array(a);e < a; e++)
-      n[e] = r[e];
-    return n;
-  }
-  function _createForOfIteratorHelperLoose(r, e) {
-    var t = typeof Symbol != "undefined" && r[Symbol.iterator] || r["@@iterator"];
-    if (t)
-      return (t = t.call(r)).next.bind(t);
-    if (Array.isArray(r) || (t = _unsupportedIterableToArray(r)) || e) {
-      t && (r = t);
-      var o = 0;
-      return function() {
-        return o >= r.length ? {
-          done: true
-        } : {
-          done: false,
-          value: r[o++]
-        };
-      };
-    }
-    throw new TypeError(`Invalid attempt to iterate non-iterable instance.
-In order to be iterable, non-array objects must have a [Symbol.iterator]() method.`);
-  }
-  function _unsupportedIterableToArray(r, a) {
-    if (r) {
-      if (typeof r == "string")
-        return _arrayLikeToArray(r, a);
-      var t = {}.toString.call(r).slice(8, -1);
-      return t === "Object" && r.constructor && (t = r.constructor.name), t === "Map" || t === "Set" ? Array.from(r) : t === "Arguments" || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(t) ? _arrayLikeToArray(r, a) : undefined;
-    }
-  }
-  function hasInitialValue(atom) {
-    return "init" in atom;
-  }
-  function isActuallyWritableAtom(atom) {
-    return !!atom.write;
-  }
-  function isAtomStateInitialized(atomState) {
-    return "v" in atomState || "e" in atomState;
-  }
-  function returnAtomValue(atomState) {
-    if ("e" in atomState) {
-      throw atomState.e;
-    }
-    if (false) {}
-    return atomState.v;
-  }
-  var promiseStateMap = new WeakMap;
-  function isPendingPromise(value) {
-    var _promiseStateMap$get;
-    return isPromiseLike(value) && !!((_promiseStateMap$get = promiseStateMap.get(value)) != null && _promiseStateMap$get[0]);
-  }
-  function abortPromise(promise) {
-    var promiseState = promiseStateMap.get(promise);
-    if (promiseState != null && promiseState[0]) {
-      promiseState[0] = false;
-      promiseState[1].forEach(function(fn) {
-        return fn();
-      });
-    }
-  }
-  function registerAbortHandler(promise, abortHandler) {
-    var promiseState = promiseStateMap.get(promise);
-    if (!promiseState) {
-      promiseState = [true, new Set];
-      promiseStateMap.set(promise, promiseState);
-      var settle = function settle2() {
-        promiseState[0] = false;
-      };
-      promise.then(settle, settle);
-    }
-    promiseState[1].add(abortHandler);
-  }
-  function isPromiseLike(p) {
-    return typeof (p == null ? undefined : p.then) === "function";
-  }
-  function addPendingPromiseToDependency(atom, promise, dependencyAtomState) {
-    if (!dependencyAtomState.p.has(atom)) {
-      dependencyAtomState.p.add(atom);
-      var cleanup = function cleanup2() {
-        return dependencyAtomState.p.delete(atom);
-      };
-      promise.then(cleanup, cleanup);
-    }
-  }
-  function getMountedOrPendingDependents(atom, atomState, mountedMap) {
-    var dependents = new Set;
-    for (var _iterator = _createForOfIteratorHelperLoose(((_mountedMap$get = mountedMap.get(atom)) == null ? undefined : _mountedMap$get.t) || []), _step;!(_step = _iterator()).done; ) {
-      var _mountedMap$get;
-      var a = _step.value;
-      dependents.add(a);
-    }
-    for (var _iterator2 = _createForOfIteratorHelperLoose(atomState.p), _step2;!(_step2 = _iterator2()).done; ) {
-      var atomWithPendingPromise = _step2.value;
-      dependents.add(atomWithPendingPromise);
-    }
-    return dependents;
-  }
-  var createStoreHook = function createStoreHook2() {
-    var callbacks = new Set;
-    var notify = function notify2() {
-      return callbacks.forEach(function(fn) {
-        return fn();
-      });
-    };
-    notify.add = function(fn) {
-      callbacks.add(fn);
-      return function() {
-        return callbacks.delete(fn);
-      };
-    };
-    return notify;
-  };
-  var createStoreHookForAtoms = function createStoreHookForAtoms2() {
-    var all = {};
-    var callbacks = new WeakMap;
-    var notify = function notify2(atom) {
-      var _callbacks$get, _callbacks$get2;
-      (_callbacks$get = callbacks.get(all)) == null || _callbacks$get.forEach(function(fn) {
-        return fn(atom);
-      });
-      (_callbacks$get2 = callbacks.get(atom)) == null || _callbacks$get2.forEach(function(fn) {
-        return fn();
-      });
-    };
-    notify.add = function(atom, fn) {
-      var key = atom || all;
-      var fns = callbacks.get(key);
-      if (!fns) {
-        fns = new Set;
-        callbacks.set(key, fns);
-      }
-      fns.add(fn);
-      return function() {
-        fns.delete(fn);
-        if (!fns.size) {
-          callbacks.delete(key);
-        }
-      };
-    };
-    return notify;
-  };
-  function initializeStoreHooks(storeHooks) {
-    var _ref, _ref2, _ref3, _ref4, _ref5, _ref6;
-    (_ref = storeHooks).i || (_ref.i = createStoreHookForAtoms());
-    (_ref2 = storeHooks).r || (_ref2.r = createStoreHookForAtoms());
-    (_ref3 = storeHooks).c || (_ref3.c = createStoreHookForAtoms());
-    (_ref4 = storeHooks).m || (_ref4.m = createStoreHookForAtoms());
-    (_ref5 = storeHooks).u || (_ref5.u = createStoreHookForAtoms());
-    (_ref6 = storeHooks).f || (_ref6.f = createStoreHook());
-    return storeHooks;
-  }
-  var BUILDING_BLOCK_atomRead = function BUILDING_BLOCK_atomRead2(_store, atom) {
-    for (var _len = arguments.length, params = new Array(_len > 2 ? _len - 2 : 0), _key = 2;_key < _len; _key++) {
-      params[_key - 2] = arguments[_key];
-    }
-    return atom.read.apply(atom, params);
-  };
-  var BUILDING_BLOCK_atomWrite = function BUILDING_BLOCK_atomWrite2(_store, atom) {
-    for (var _len2 = arguments.length, params = new Array(_len2 > 2 ? _len2 - 2 : 0), _key2 = 2;_key2 < _len2; _key2++) {
-      params[_key2 - 2] = arguments[_key2];
-    }
-    return atom.write.apply(atom, params);
-  };
-  var BUILDING_BLOCK_atomOnInit = function BUILDING_BLOCK_atomOnInit2(store, atom) {
-    return atom.INTERNAL_onInit == null ? undefined : atom.INTERNAL_onInit(store);
-  };
-  var BUILDING_BLOCK_atomOnMount = function BUILDING_BLOCK_atomOnMount2(_store, atom, setAtom) {
-    return atom.onMount == null ? undefined : atom.onMount(setAtom);
-  };
-  var BUILDING_BLOCK_ensureAtomState = function BUILDING_BLOCK_ensureAtomState2(store, atom) {
-    var buildingBlocks = getInternalBuildingBlocks(store);
-    var atomStateMap = buildingBlocks[0];
-    var storeHooks = buildingBlocks[6];
-    var atomOnInit = buildingBlocks[9];
-    if (false) {}
-    var atomState = atomStateMap.get(atom);
-    if (!atomState) {
-      atomState = {
-        d: new Map,
-        p: new Set,
-        n: 0
-      };
-      atomStateMap.set(atom, atomState);
-      storeHooks.i == null || storeHooks.i(atom);
-      atomOnInit == null || atomOnInit(store, atom);
-    }
-    return atomState;
-  };
-  var BUILDING_BLOCK_flushCallbacks = function BUILDING_BLOCK_flushCallbacks2(store) {
-    var buildingBlocks = getInternalBuildingBlocks(store);
-    var mountedMap = buildingBlocks[1];
-    var changedAtoms = buildingBlocks[3];
-    var mountCallbacks = buildingBlocks[4];
-    var unmountCallbacks = buildingBlocks[5];
-    var storeHooks = buildingBlocks[6];
-    var recomputeInvalidatedAtoms = buildingBlocks[13];
-    var errors = [];
-    var call = function call2(fn) {
-      try {
-        fn();
-      } catch (e) {
-        errors.push(e);
-      }
-    };
-    var _loop = function _loop2() {
-      if (storeHooks.f) {
-        call(storeHooks.f);
-      }
-      var callbacks = new Set;
-      var add = callbacks.add.bind(callbacks);
-      changedAtoms.forEach(function(atom) {
-        var _mountedMap$get2;
-        return (_mountedMap$get2 = mountedMap.get(atom)) == null ? undefined : _mountedMap$get2.l.forEach(add);
-      });
-      changedAtoms.clear();
-      unmountCallbacks.forEach(add);
-      unmountCallbacks.clear();
-      mountCallbacks.forEach(add);
-      mountCallbacks.clear();
-      callbacks.forEach(call);
-      if (changedAtoms.size) {
-        recomputeInvalidatedAtoms(store);
-      }
-    };
-    do {
-      _loop();
-    } while (changedAtoms.size || unmountCallbacks.size || mountCallbacks.size);
-    if (errors.length) {
-      throw new AggregateError(errors);
-    }
-  };
-  var BUILDING_BLOCK_recomputeInvalidatedAtoms = function BUILDING_BLOCK_recomputeInvalidatedAtoms2(store) {
-    var buildingBlocks = getInternalBuildingBlocks(store);
-    var mountedMap = buildingBlocks[1];
-    var invalidatedAtoms = buildingBlocks[2];
-    var changedAtoms = buildingBlocks[3];
-    var ensureAtomState = buildingBlocks[11];
-    var readAtomState = buildingBlocks[14];
-    var mountDependencies = buildingBlocks[17];
-    var topSortedReversed = [];
-    var visiting = new WeakSet;
-    var visited = new WeakSet;
-    var stack = Array.from(changedAtoms);
-    while (stack.length) {
-      var a = stack[stack.length - 1];
-      var aState = ensureAtomState(store, a);
-      if (visited.has(a)) {
-        stack.pop();
-        continue;
-      }
-      if (visiting.has(a)) {
-        if (invalidatedAtoms.get(a) === aState.n) {
-          topSortedReversed.push([a, aState]);
-        } else if (false) {}
-        visited.add(a);
-        stack.pop();
-        continue;
-      }
-      visiting.add(a);
-      for (var _iterator3 = _createForOfIteratorHelperLoose(getMountedOrPendingDependents(a, aState, mountedMap)), _step3;!(_step3 = _iterator3()).done; ) {
-        var d = _step3.value;
-        if (!visiting.has(d)) {
-          stack.push(d);
-        }
-      }
-    }
-    for (var i = topSortedReversed.length - 1;i >= 0; --i) {
-      var _ref7 = topSortedReversed[i], _a = _ref7[0], _aState = _ref7[1];
-      var hasChangedDeps = false;
-      for (var _iterator4 = _createForOfIteratorHelperLoose(_aState.d.keys()), _step4;!(_step4 = _iterator4()).done; ) {
-        var dep = _step4.value;
-        if (dep !== _a && changedAtoms.has(dep)) {
-          hasChangedDeps = true;
-          break;
-        }
-      }
-      if (hasChangedDeps) {
-        readAtomState(store, _a);
-        mountDependencies(store, _a);
-      }
-      invalidatedAtoms.delete(_a);
-    }
-  };
-  var storeMutationSet = new WeakSet;
-  var BUILDING_BLOCK_readAtomState = function BUILDING_BLOCK_readAtomState2(store, atom) {
-    var buildingBlocks = getInternalBuildingBlocks(store);
-    var mountedMap = buildingBlocks[1];
-    var invalidatedAtoms = buildingBlocks[2];
-    var changedAtoms = buildingBlocks[3];
-    var storeHooks = buildingBlocks[6];
-    var atomRead = buildingBlocks[7];
-    var ensureAtomState = buildingBlocks[11];
-    var flushCallbacks = buildingBlocks[12];
-    var recomputeInvalidatedAtoms = buildingBlocks[13];
-    var readAtomState = buildingBlocks[14];
-    var writeAtomState = buildingBlocks[16];
-    var mountDependencies = buildingBlocks[17];
-    var setAtomStateValueOrPromise = buildingBlocks[20];
-    var atomState = ensureAtomState(store, atom);
-    if (isAtomStateInitialized(atomState)) {
-      if (mountedMap.has(atom) && invalidatedAtoms.get(atom) !== atomState.n) {
-        return atomState;
-      }
-      var hasChangedDeps = false;
-      for (var _iterator5 = _createForOfIteratorHelperLoose(atomState.d), _step5;!(_step5 = _iterator5()).done; ) {
-        var _step5$value = _step5.value, a = _step5$value[0], n = _step5$value[1];
-        if (readAtomState(store, a).n !== n) {
-          hasChangedDeps = true;
-          break;
-        }
-      }
-      if (!hasChangedDeps) {
-        return atomState;
-      }
-    }
-    atomState.d.clear();
-    var isSync = true;
-    function mountDependenciesIfAsync() {
-      if (mountedMap.has(atom)) {
-        mountDependencies(store, atom);
-        recomputeInvalidatedAtoms(store);
-        flushCallbacks(store);
-      }
-    }
-    function getter(a2) {
-      if (a2 === atom) {
-        var _aState2 = ensureAtomState(store, a2);
-        if (!isAtomStateInitialized(_aState2)) {
-          if (hasInitialValue(a2)) {
-            setAtomStateValueOrPromise(store, a2, a2.init);
-          } else {
-            throw new Error("no atom init");
-          }
-        }
-        return returnAtomValue(_aState2);
-      }
-      var aState = readAtomState(store, a2);
-      try {
-        return returnAtomValue(aState);
-      } finally {
-        atomState.d.set(a2, aState.n);
-        if (isPendingPromise(atomState.v)) {
-          addPendingPromiseToDependency(atom, atomState.v, aState);
-        }
-        if (mountedMap.has(atom)) {
-          var _mountedMap$get3;
-          (_mountedMap$get3 = mountedMap.get(a2)) == null || _mountedMap$get3.t.add(atom);
-        }
-        if (!isSync) {
-          mountDependenciesIfAsync();
-        }
-      }
-    }
-    var controller;
-    var setSelf;
-    var options = {
-      get signal() {
-        if (!controller) {
-          controller = new AbortController;
-        }
-        return controller.signal;
-      },
-      get setSelf() {
-        if (false) {}
-        if (false) {}
-        if (!setSelf && isActuallyWritableAtom(atom)) {
-          setSelf = function setSelf2() {
-            if (false) {}
-            if (!isSync) {
-              try {
-                for (var _len3 = arguments.length, args = new Array(_len3), _key3 = 0;_key3 < _len3; _key3++) {
-                  args[_key3] = arguments[_key3];
-                }
-                return writeAtomState.apply(undefined, [store, atom].concat(args));
-              } finally {
-                recomputeInvalidatedAtoms(store);
-                flushCallbacks(store);
-              }
-            }
-          };
-        }
-        return setSelf;
-      }
-    };
-    var prevEpochNumber = atomState.n;
-    try {
-      if (false) {}
-      var _valueOrPromise = atomRead(store, atom, getter, options);
-      if (false) {}
-      setAtomStateValueOrPromise(store, atom, _valueOrPromise);
-      if (isPromiseLike(_valueOrPromise)) {
-        registerAbortHandler(_valueOrPromise, function() {
-          var _controller;
-          return (_controller = controller) == null ? undefined : _controller.abort();
-        });
-        _valueOrPromise.then(mountDependenciesIfAsync, mountDependenciesIfAsync);
-      }
-      storeHooks.r == null || storeHooks.r(atom);
-      return atomState;
-    } catch (error) {
-      delete atomState.v;
-      atomState.e = error;
-      ++atomState.n;
-      return atomState;
-    } finally {
-      isSync = false;
-      if (prevEpochNumber !== atomState.n && invalidatedAtoms.get(atom) === prevEpochNumber) {
-        invalidatedAtoms.set(atom, atomState.n);
-        changedAtoms.add(atom);
-        storeHooks.c == null || storeHooks.c(atom);
-      }
-    }
-  };
-  var BUILDING_BLOCK_invalidateDependents = function BUILDING_BLOCK_invalidateDependents2(store, atom) {
-    var buildingBlocks = getInternalBuildingBlocks(store);
-    var mountedMap = buildingBlocks[1];
-    var invalidatedAtoms = buildingBlocks[2];
-    var ensureAtomState = buildingBlocks[11];
-    var stack = [atom];
-    while (stack.length) {
-      var a = stack.pop();
-      var aState = ensureAtomState(store, a);
-      for (var _iterator6 = _createForOfIteratorHelperLoose(getMountedOrPendingDependents(a, aState, mountedMap)), _step6;!(_step6 = _iterator6()).done; ) {
-        var d = _step6.value;
-        var dState = ensureAtomState(store, d);
-        invalidatedAtoms.set(d, dState.n);
-        stack.push(d);
-      }
-    }
-  };
-  var BUILDING_BLOCK_writeAtomState = function BUILDING_BLOCK_writeAtomState2(store, atom) {
-    var buildingBlocks = getInternalBuildingBlocks(store);
-    var changedAtoms = buildingBlocks[3];
-    var storeHooks = buildingBlocks[6];
-    var atomWrite = buildingBlocks[8];
-    var ensureAtomState = buildingBlocks[11];
-    var flushCallbacks = buildingBlocks[12];
-    var recomputeInvalidatedAtoms = buildingBlocks[13];
-    var readAtomState = buildingBlocks[14];
-    var invalidateDependents = buildingBlocks[15];
-    var writeAtomState = buildingBlocks[16];
-    var mountDependencies = buildingBlocks[17];
-    var setAtomStateValueOrPromise = buildingBlocks[20];
-    var isSync = true;
-    var getter = function getter2(a) {
-      return returnAtomValue(readAtomState(store, a));
-    };
-    var setter = function setter2(a) {
-      var aState = ensureAtomState(store, a);
-      try {
-        for (var _len5 = arguments.length, args2 = new Array(_len5 > 1 ? _len5 - 1 : 0), _key5 = 1;_key5 < _len5; _key5++) {
-          args2[_key5 - 1] = arguments[_key5];
-        }
-        if (a === atom) {
-          if (!hasInitialValue(a)) {
-            throw new Error("atom not writable");
-          }
-          if (false) {}
-          var prevEpochNumber = aState.n;
-          var v = args2[0];
-          setAtomStateValueOrPromise(store, a, v);
-          mountDependencies(store, a);
-          if (prevEpochNumber !== aState.n) {
-            changedAtoms.add(a);
-            invalidateDependents(store, a);
-            storeHooks.c == null || storeHooks.c(a);
-          }
-          return;
-        } else {
-          return writeAtomState.apply(undefined, [store, a].concat(args2));
-        }
-      } finally {
-        if (!isSync) {
-          recomputeInvalidatedAtoms(store);
-          flushCallbacks(store);
-        }
-      }
-    };
-    try {
-      for (var _len4 = arguments.length, args = new Array(_len4 > 2 ? _len4 - 2 : 0), _key4 = 2;_key4 < _len4; _key4++) {
-        args[_key4 - 2] = arguments[_key4];
-      }
-      return atomWrite.apply(undefined, [store, atom, getter, setter].concat(args));
-    } finally {
-      isSync = false;
-    }
-  };
-  var BUILDING_BLOCK_mountDependencies = function BUILDING_BLOCK_mountDependencies2(store, atom) {
-    var buildingBlocks = getInternalBuildingBlocks(store);
-    var mountedMap = buildingBlocks[1];
-    var changedAtoms = buildingBlocks[3];
-    var storeHooks = buildingBlocks[6];
-    var ensureAtomState = buildingBlocks[11];
-    var invalidateDependents = buildingBlocks[15];
-    var mountAtom = buildingBlocks[18];
-    var unmountAtom = buildingBlocks[19];
-    var atomState = ensureAtomState(store, atom);
-    var mounted = mountedMap.get(atom);
-    if (mounted && !isPendingPromise(atomState.v)) {
-      for (var _iterator7 = _createForOfIteratorHelperLoose(atomState.d), _step7;!(_step7 = _iterator7()).done; ) {
-        var _step7$value = _step7.value, a = _step7$value[0], n = _step7$value[1];
-        if (!mounted.d.has(a)) {
-          var aState = ensureAtomState(store, a);
-          var aMounted = mountAtom(store, a);
-          aMounted.t.add(atom);
-          mounted.d.add(a);
-          if (n !== aState.n) {
-            changedAtoms.add(a);
-            invalidateDependents(store, a);
-            storeHooks.c == null || storeHooks.c(a);
-          }
-        }
-      }
-      for (var _iterator8 = _createForOfIteratorHelperLoose(mounted.d), _step8;!(_step8 = _iterator8()).done; ) {
-        var _a2 = _step8.value;
-        if (!atomState.d.has(_a2)) {
-          mounted.d.delete(_a2);
-          var _aMounted = unmountAtom(store, _a2);
-          _aMounted == null || _aMounted.t.delete(atom);
-        }
-      }
-    }
-  };
-  var BUILDING_BLOCK_mountAtom = function BUILDING_BLOCK_mountAtom2(store, atom) {
-    var buildingBlocks = getInternalBuildingBlocks(store);
-    var mountedMap = buildingBlocks[1];
-    var mountCallbacks = buildingBlocks[4];
-    var storeHooks = buildingBlocks[6];
-    var atomOnMount = buildingBlocks[10];
-    var ensureAtomState = buildingBlocks[11];
-    var flushCallbacks = buildingBlocks[12];
-    var recomputeInvalidatedAtoms = buildingBlocks[13];
-    var readAtomState = buildingBlocks[14];
-    var writeAtomState = buildingBlocks[16];
-    var mountAtom = buildingBlocks[18];
-    var atomState = ensureAtomState(store, atom);
-    var mounted = mountedMap.get(atom);
-    if (!mounted) {
-      readAtomState(store, atom);
-      for (var _iterator9 = _createForOfIteratorHelperLoose(atomState.d.keys()), _step9;!(_step9 = _iterator9()).done; ) {
-        var a = _step9.value;
-        var aMounted = mountAtom(store, a);
-        aMounted.t.add(atom);
-      }
-      mounted = {
-        l: new Set,
-        d: new Set(atomState.d.keys()),
-        t: new Set
-      };
-      mountedMap.set(atom, mounted);
-      if (isActuallyWritableAtom(atom)) {
-        var processOnMount = function processOnMount2() {
-          var isSync = true;
-          var setAtom = function setAtom2() {
-            try {
-              for (var _len6 = arguments.length, args = new Array(_len6), _key6 = 0;_key6 < _len6; _key6++) {
-                args[_key6] = arguments[_key6];
-              }
-              return writeAtomState.apply(undefined, [store, atom].concat(args));
-            } finally {
-              if (!isSync) {
-                recomputeInvalidatedAtoms(store);
-                flushCallbacks(store);
-              }
-            }
-          };
-          try {
-            var onUnmount = atomOnMount(store, atom, setAtom);
-            if (onUnmount) {
-              mounted.u = function() {
-                isSync = true;
-                try {
-                  onUnmount();
-                } finally {
-                  isSync = false;
-                }
-              };
-            }
-          } finally {
-            isSync = false;
-          }
-        };
-        mountCallbacks.add(processOnMount);
-      }
-      storeHooks.m == null || storeHooks.m(atom);
-    }
-    return mounted;
-  };
-  var BUILDING_BLOCK_unmountAtom = function BUILDING_BLOCK_unmountAtom2(store, atom) {
-    var buildingBlocks = getInternalBuildingBlocks(store);
-    var mountedMap = buildingBlocks[1];
-    var unmountCallbacks = buildingBlocks[5];
-    var storeHooks = buildingBlocks[6];
-    var ensureAtomState = buildingBlocks[11];
-    var unmountAtom = buildingBlocks[19];
-    var atomState = ensureAtomState(store, atom);
-    var mounted = mountedMap.get(atom);
-    if (!mounted || mounted.l.size) {
-      return mounted;
-    }
-    var isDependent = false;
-    for (var _iterator0 = _createForOfIteratorHelperLoose(mounted.t), _step0;!(_step0 = _iterator0()).done; ) {
-      var _mountedMap$get4;
-      var _a3 = _step0.value;
-      if ((_mountedMap$get4 = mountedMap.get(_a3)) != null && _mountedMap$get4.d.has(atom)) {
-        isDependent = true;
-        break;
-      }
-    }
-    if (!isDependent) {
-      if (mounted.u) {
-        unmountCallbacks.add(mounted.u);
-      }
-      mounted = undefined;
-      mountedMap.delete(atom);
-      for (var _iterator1 = _createForOfIteratorHelperLoose(atomState.d.keys()), _step1;!(_step1 = _iterator1()).done; ) {
-        var a = _step1.value;
-        var aMounted = unmountAtom(store, a);
-        aMounted == null || aMounted.t.delete(atom);
-      }
-      storeHooks.u == null || storeHooks.u(atom);
-      return;
-    }
-    return mounted;
-  };
-  var BUILDING_BLOCK_setAtomStateValueOrPromise = function BUILDING_BLOCK_setAtomStateValueOrPromise2(store, atom, valueOrPromise) {
-    var ensureAtomState = getInternalBuildingBlocks(store)[11];
-    var atomState = ensureAtomState(store, atom);
-    var hasPrevValue = "v" in atomState;
-    var prevValue = atomState.v;
-    if (isPromiseLike(valueOrPromise)) {
-      for (var _iterator10 = _createForOfIteratorHelperLoose(atomState.d.keys()), _step10;!(_step10 = _iterator10()).done; ) {
-        var a = _step10.value;
-        addPendingPromiseToDependency(atom, valueOrPromise, ensureAtomState(store, a));
-      }
-    }
-    atomState.v = valueOrPromise;
-    delete atomState.e;
-    if (!hasPrevValue || !Object.is(prevValue, atomState.v)) {
-      ++atomState.n;
-      if (isPromiseLike(prevValue)) {
-        abortPromise(prevValue);
-      }
-    }
-  };
-  var BUILDING_BLOCK_storeGet = function BUILDING_BLOCK_storeGet2(store, atom) {
-    var readAtomState = getInternalBuildingBlocks(store)[14];
-    return returnAtomValue(readAtomState(store, atom));
-  };
-  var BUILDING_BLOCK_storeSet = function BUILDING_BLOCK_storeSet2(store, atom) {
-    var buildingBlocks = getInternalBuildingBlocks(store);
-    var flushCallbacks = buildingBlocks[12];
-    var recomputeInvalidatedAtoms = buildingBlocks[13];
-    var writeAtomState = buildingBlocks[16];
-    try {
-      for (var _len7 = arguments.length, args = new Array(_len7 > 2 ? _len7 - 2 : 0), _key7 = 2;_key7 < _len7; _key7++) {
-        args[_key7 - 2] = arguments[_key7];
-      }
-      return writeAtomState.apply(undefined, [store, atom].concat(args));
-    } finally {
-      recomputeInvalidatedAtoms(store);
-      flushCallbacks(store);
-    }
-  };
-  var BUILDING_BLOCK_storeSub = function BUILDING_BLOCK_storeSub2(store, atom, listener) {
-    var buildingBlocks = getInternalBuildingBlocks(store);
-    var flushCallbacks = buildingBlocks[12];
-    var mountAtom = buildingBlocks[18];
-    var unmountAtom = buildingBlocks[19];
-    var mounted = mountAtom(store, atom);
-    var listeners = mounted.l;
-    listeners.add(listener);
-    flushCallbacks(store);
-    return function() {
-      listeners.delete(listener);
-      unmountAtom(store, atom);
-      flushCallbacks(store);
-    };
-  };
-  var buildingBlockMap = new WeakMap;
-  var getInternalBuildingBlocks = function getInternalBuildingBlocks2(store) {
-    var buildingBlocks = buildingBlockMap.get(store);
-    if (false) {}
-    return buildingBlocks;
-  };
-  function getBuildingBlocks(store) {
-    var buildingBlocks = getInternalBuildingBlocks(store);
-    var enhanceBuildingBlocks = buildingBlocks[24];
-    if (enhanceBuildingBlocks) {
-      return enhanceBuildingBlocks(buildingBlocks);
-    }
-    return buildingBlocks;
-  }
-  function buildStore() {
-    for (var _len8 = arguments.length, buildArgs = new Array(_len8), _key8 = 0;_key8 < _len8; _key8++) {
-      buildArgs[_key8] = arguments[_key8];
-    }
-    var store = {
-      get: function get(atom) {
-        var storeGet = getInternalBuildingBlocks(store)[21];
-        return storeGet(store, atom);
-      },
-      set: function set(atom) {
-        var storeSet = getInternalBuildingBlocks(store)[22];
-        for (var _len9 = arguments.length, args = new Array(_len9 > 1 ? _len9 - 1 : 0), _key9 = 1;_key9 < _len9; _key9++) {
-          args[_key9 - 1] = arguments[_key9];
-        }
-        return storeSet.apply(undefined, [store, atom].concat(args));
-      },
-      sub: function sub(atom, listener) {
-        var storeSub = getInternalBuildingBlocks(store)[23];
-        return storeSub(store, atom, listener);
-      }
-    };
-    var buildingBlocks = [new WeakMap, new WeakMap, new WeakMap, new Set, new Set, new Set, {}, BUILDING_BLOCK_atomRead, BUILDING_BLOCK_atomWrite, BUILDING_BLOCK_atomOnInit, BUILDING_BLOCK_atomOnMount, BUILDING_BLOCK_ensureAtomState, BUILDING_BLOCK_flushCallbacks, BUILDING_BLOCK_recomputeInvalidatedAtoms, BUILDING_BLOCK_readAtomState, BUILDING_BLOCK_invalidateDependents, BUILDING_BLOCK_writeAtomState, BUILDING_BLOCK_mountDependencies, BUILDING_BLOCK_mountAtom, BUILDING_BLOCK_unmountAtom, BUILDING_BLOCK_setAtomStateValueOrPromise, BUILDING_BLOCK_storeGet, BUILDING_BLOCK_storeSet, BUILDING_BLOCK_storeSub, undefined].map(function(fn, i) {
-      return buildArgs[i] || fn;
-    });
-    buildingBlockMap.set(store, Object.freeze(buildingBlocks));
-    return store;
-  }
-  exports2.INTERNAL_abortPromise = abortPromise;
-  exports2.INTERNAL_addPendingPromiseToDependency = addPendingPromiseToDependency;
-  exports2.INTERNAL_buildStoreRev2 = buildStore;
-  exports2.INTERNAL_getBuildingBlocksRev2 = getBuildingBlocks;
-  exports2.INTERNAL_getMountedOrPendingDependents = getMountedOrPendingDependents;
-  exports2.INTERNAL_hasInitialValue = hasInitialValue;
-  exports2.INTERNAL_initializeStoreHooksRev2 = initializeStoreHooks;
-  exports2.INTERNAL_isActuallyWritableAtom = isActuallyWritableAtom;
-  exports2.INTERNAL_isAtomStateInitialized = isAtomStateInitialized;
-  exports2.INTERNAL_isPendingPromise = isPendingPromise;
-  exports2.INTERNAL_isPromiseLike = isPromiseLike;
-  exports2.INTERNAL_promiseStateMap = promiseStateMap;
-  exports2.INTERNAL_registerAbortHandler = registerAbortHandler;
-  exports2.INTERNAL_returnAtomValue = returnAtomValue;
-});
-
-// ../../../../../../dev/copis/node_modules/jotai/vanilla.js
-var require_vanilla = __commonJS((exports2) => {
-  var internals = require_internals();
-  var keyCount = 0;
-  function atom(read, write) {
-    var key = "atom" + ++keyCount;
-    var config = {
-      toString: function toString() {
-        return key;
-      }
-    };
-    if (typeof read === "function") {
-      config.read = read;
-    } else {
-      config.init = read;
-      config.read = defaultRead;
-      config.write = defaultWrite;
-    }
-    if (write) {
-      config.write = write;
-    }
-    return config;
-  }
-  function defaultRead(get) {
-    return get(this);
-  }
-  function defaultWrite(get, set, arg) {
-    return set(this, typeof arg === "function" ? arg(get(this)) : arg);
-  }
-  var overriddenCreateStore;
-  function INTERNAL_overrideCreateStore(fn) {
-    overriddenCreateStore = fn(overriddenCreateStore);
-  }
-  function createStore() {
-    if (overriddenCreateStore) {
-      return overriddenCreateStore();
-    }
-    return internals.INTERNAL_buildStoreRev2();
-  }
-  var defaultStore;
-  function getDefaultStore() {
-    if (!defaultStore) {
-      defaultStore = createStore();
-      if (false) {
-        var _ref;
-      }
-    }
-    return defaultStore;
-  }
-  exports2.INTERNAL_overrideCreateStore = INTERNAL_overrideCreateStore;
-  exports2.atom = atom;
-  exports2.createStore = createStore;
-  exports2.getDefaultStore = getDefaultStore;
-});
-
-// ../../../../../../dev/copis/node_modules/jotai/react.js
-var require_react = __commonJS((exports2) => {
-  "use client";
-  var React = require("react");
-  var vanilla = require_vanilla();
-  var internals = require_internals();
-  var StoreContext = React.createContext(undefined);
-  function useStore(options) {
-    var store = React.useContext(StoreContext);
-    return (options == null ? undefined : options.store) || store || vanilla.getDefaultStore();
-  }
-  function Provider(_ref) {
-    var { children, store } = _ref;
-    var storeRef = React.useRef(null);
-    if (store) {
-      return React.createElement(StoreContext.Provider, {
-        value: store
-      }, children);
-    }
-    if (storeRef.current === null) {
-      storeRef.current = vanilla.createStore();
-    }
-    return React.createElement(StoreContext.Provider, {
-      value: storeRef.current
-    }, children);
-  }
-  var isPromiseLike = function isPromiseLike2(x) {
-    return typeof (x == null ? undefined : x.then) === "function";
-  };
-  var attachPromiseStatus = function attachPromiseStatus2(promise) {
-    if (!promise.status) {
-      promise.status = "pending";
-      promise.then(function(v) {
-        promise.status = "fulfilled";
-        promise.value = v;
-      }, function(e) {
-        promise.status = "rejected";
-        promise.reason = e;
-      });
-    }
-  };
-  var use = React.use || function(promise) {
-    if (promise.status === "pending") {
-      throw promise;
-    } else if (promise.status === "fulfilled") {
-      return promise.value;
-    } else if (promise.status === "rejected") {
-      throw promise.reason;
-    } else {
-      attachPromiseStatus(promise);
-      throw promise;
-    }
-  };
-  var continuablePromiseMap = new WeakMap;
-  var createContinuablePromise = function createContinuablePromise2(promise, getValue) {
-    var continuablePromise = continuablePromiseMap.get(promise);
-    if (!continuablePromise) {
-      continuablePromise = new Promise(function(resolve, reject) {
-        var curr = promise;
-        var onFulfilled = function onFulfilled2(me) {
-          return function(v) {
-            if (curr === me) {
-              resolve(v);
-            }
-          };
-        };
-        var onRejected = function onRejected2(me) {
-          return function(e) {
-            if (curr === me) {
-              reject(e);
-            }
-          };
-        };
-        var _onAbort = function onAbort() {
-          try {
-            var nextValue = getValue();
-            if (isPromiseLike(nextValue)) {
-              continuablePromiseMap.set(nextValue, continuablePromise);
-              curr = nextValue;
-              nextValue.then(onFulfilled(nextValue), onRejected(nextValue));
-              internals.INTERNAL_registerAbortHandler(nextValue, _onAbort);
-            } else {
-              resolve(nextValue);
-            }
-          } catch (e) {
-            reject(e);
-          }
-        };
-        promise.then(onFulfilled(promise), onRejected(promise));
-        internals.INTERNAL_registerAbortHandler(promise, _onAbort);
-      });
-      continuablePromiseMap.set(promise, continuablePromise);
-    }
-    return continuablePromise;
-  };
-  function useAtomValue(atom, options) {
-    var _ref = options || {}, delay = _ref.delay, _ref$unstable_promise = _ref.unstable_promiseStatus, promiseStatus = _ref$unstable_promise === undefined ? !React.use : _ref$unstable_promise;
-    var store = useStore(options);
-    var _useReducer = React.useReducer(function(prev) {
-      var nextValue = store.get(atom);
-      if (Object.is(prev[0], nextValue) && prev[1] === store && prev[2] === atom) {
-        return prev;
-      }
-      return [nextValue, store, atom];
-    }, undefined, function() {
-      return [store.get(atom), store, atom];
-    }), _useReducer$ = _useReducer[0], valueFromReducer = _useReducer$[0], storeFromReducer = _useReducer$[1], atomFromReducer = _useReducer$[2], rerender = _useReducer[1];
-    var value = valueFromReducer;
-    if (storeFromReducer !== store || atomFromReducer !== atom) {
-      rerender();
-      value = store.get(atom);
-    }
-    React.useEffect(function() {
-      var unsub = store.sub(atom, function() {
-        if (promiseStatus) {
-          try {
-            var _value = store.get(atom);
-            if (isPromiseLike(_value)) {
-              attachPromiseStatus(createContinuablePromise(_value, function() {
-                return store.get(atom);
-              }));
-            }
-          } catch (_unused) {}
-        }
-        if (typeof delay === "number") {
-          setTimeout(rerender, delay);
-          return;
-        }
-        rerender();
-      });
-      rerender();
-      return unsub;
-    }, [store, atom, delay, promiseStatus]);
-    React.useDebugValue(value);
-    if (isPromiseLike(value)) {
-      var promise = createContinuablePromise(value, function() {
-        return store.get(atom);
-      });
-      if (promiseStatus) {
-        attachPromiseStatus(promise);
-      }
-      return use(promise);
-    }
-    return value;
-  }
-  function useSetAtom(atom, options) {
-    var store = useStore(options);
-    var setAtom = React.useCallback(function() {
-      if (false) {}
-      for (var _len = arguments.length, args = new Array(_len), _key = 0;_key < _len; _key++) {
-        args[_key] = arguments[_key];
-      }
-      return store.set.apply(store, [atom].concat(args));
-    }, [store, atom]);
-    return setAtom;
-  }
-  function useAtom(atom, options) {
-    return [useAtomValue(atom, options), useSetAtom(atom, options)];
-  }
-  exports2.Provider = Provider;
-  exports2.useAtom = useAtom;
-  exports2.useAtomValue = useAtomValue;
-  exports2.useSetAtom = useSetAtom;
-  exports2.useStore = useStore;
-});
-
-// ../../../../../../dev/copis/node_modules/jotai/index.js
-var require_jotai = __commonJS((exports2) => {
-  var vanilla = require_vanilla();
-  var react = require_react();
-  Object.keys(vanilla).forEach(function(k) {
-    if (k !== "default" && !Object.prototype.hasOwnProperty.call(exports2, k))
-      Object.defineProperty(exports2, k, {
-        enumerable: true,
-        get: function() {
-          return vanilla[k];
-        }
-      });
-  });
-  Object.keys(react).forEach(function(k) {
-    if (k !== "default" && !Object.prototype.hasOwnProperty.call(exports2, k))
-      Object.defineProperty(exports2, k, {
-        enumerable: true,
-        get: function() {
-          return react[k];
-        }
-      });
-  });
-});
-
 // dsh-plugins/copis-creation-web/src/client.tsx
 var exports_client = {};
 __export(exports_client, {
   inject: () => inject,
   apply: () => apply,
   CreationSidebarNavigation: () => CreationSidebarNavigation,
-  CopisShellOverlayManager: () => CopisShellOverlayManager,
-  CopisSearchModal: () => CopisSearchModal
+  CopisShellOverlayManager: () => CopisShellOverlayManager
 });
 module.exports = __toCommonJS(exports_client);
 
 // ../../packages/shared/src/types/dsh.ts
-var DEFAULT_DSH_PINNED_MENU_IDS = ["search", "schedule", "automations"];
 var DSH_SIDEBAR_MIN_WIDTH = 264;
 var DSH_SIDEBAR_MAX_WIDTH = 420;
 function isDshExpandedSidebarWidth(width) {
   return typeof width === "number" && width >= DSH_SIDEBAR_MIN_WIDTH && width <= DSH_SIDEBAR_MAX_WIDTH;
 }
 var ROOM_ACTION_LABELS = { roster: "群智能体", copy: "复制分享码", leave: "退出群", dissolve: "解散群" };
-var DSH_WEB_PAGE_DRAFT_LIMIT = 16000;
 
 // ../../../../../../dev/copis/node_modules/lucide-react/dist/esm/createLucideIcon.js
 var import_react2 = require("react");
@@ -1125,41 +135,6 @@ var Bot = createLucideIcon("Bot", [
   ["path", { d: "M9 13v2", key: "rq6x2g" }]
 ]);
 
-// ../../../../../../dev/copis/node_modules/lucide-react/dist/esm/icons/brain.js
-var Brain = createLucideIcon("Brain", [
-  [
-    "path",
-    {
-      d: "M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z",
-      key: "l5xja"
-    }
-  ],
-  [
-    "path",
-    {
-      d: "M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z",
-      key: "ep3f8r"
-    }
-  ],
-  ["path", { d: "M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4", key: "1p4c4q" }],
-  ["path", { d: "M17.599 6.5a3 3 0 0 0 .399-1.375", key: "tmeiqw" }],
-  ["path", { d: "M6.003 5.125A3 3 0 0 0 6.401 6.5", key: "105sqy" }],
-  ["path", { d: "M3.477 10.896a4 4 0 0 1 .585-.396", key: "ql3yin" }],
-  ["path", { d: "M19.938 10.5a4 4 0 0 1 .585.396", key: "1qfode" }],
-  ["path", { d: "M6 18a4 4 0 0 1-1.967-.516", key: "2e4loj" }],
-  ["path", { d: "M19.967 17.484A4 4 0 0 1 18 18", key: "159ez6" }]
-]);
-
-// ../../../../../../dev/copis/node_modules/lucide-react/dist/esm/icons/calendar-clock.js
-var CalendarClock = createLucideIcon("CalendarClock", [
-  ["path", { d: "M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5", key: "1osxxc" }],
-  ["path", { d: "M16 2v4", key: "4m81vk" }],
-  ["path", { d: "M8 2v4", key: "1cmpym" }],
-  ["path", { d: "M3 10h5", key: "r794hk" }],
-  ["path", { d: "M17.5 17.5 16 16.3V14", key: "akvzfd" }],
-  ["circle", { cx: "16", cy: "16", r: "6", key: "qoo3c4" }]
-]);
-
 // ../../../../../../dev/copis/node_modules/lucide-react/dist/esm/icons/chevron-down.js
 var ChevronDown = createLucideIcon("ChevronDown", [
   ["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]
@@ -1169,9 +144,6 @@ var ChevronDown = createLucideIcon("ChevronDown", [
 var ChevronRight = createLucideIcon("ChevronRight", [
   ["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]
 ]);
-
-// ../../../../../../dev/copis/node_modules/lucide-react/dist/esm/icons/chevron-up.js
-var ChevronUp = createLucideIcon("ChevronUp", [["path", { d: "m18 15-6-6-6 6", key: "153udz" }]]);
 
 // ../../../../../../dev/copis/node_modules/lucide-react/dist/esm/icons/copy.js
 var Copy = createLucideIcon("Copy", [
@@ -1184,14 +156,6 @@ var Ellipsis = createLucideIcon("Ellipsis", [
   ["circle", { cx: "12", cy: "12", r: "1", key: "41hilf" }],
   ["circle", { cx: "19", cy: "12", r: "1", key: "1wjl8i" }],
   ["circle", { cx: "5", cy: "12", r: "1", key: "1pcz8c" }]
-]);
-
-// ../../../../../../dev/copis/node_modules/lucide-react/dist/esm/icons/layout-grid.js
-var LayoutGrid = createLucideIcon("LayoutGrid", [
-  ["rect", { width: "7", height: "7", x: "3", y: "3", rx: "1", key: "1g98yp" }],
-  ["rect", { width: "7", height: "7", x: "14", y: "3", rx: "1", key: "6d4xhi" }],
-  ["rect", { width: "7", height: "7", x: "14", y: "14", rx: "1", key: "nxv5o0" }],
-  ["rect", { width: "7", height: "7", x: "3", y: "14", rx: "1", key: "1bb6yr" }]
 ]);
 
 // ../../../../../../dev/copis/node_modules/lucide-react/dist/esm/icons/log-in.js
@@ -1221,27 +185,10 @@ var Plus = createLucideIcon("Plus", [
   ["path", { d: "M12 5v14", key: "s699le" }]
 ]);
 
-// ../../../../../../dev/copis/node_modules/lucide-react/dist/esm/icons/puzzle.js
-var Puzzle = createLucideIcon("Puzzle", [
-  [
-    "path",
-    {
-      d: "M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z",
-      key: "w46dr5"
-    }
-  ]
-]);
-
 // ../../../../../../dev/copis/node_modules/lucide-react/dist/esm/icons/rotate-cw.js
 var RotateCw = createLucideIcon("RotateCw", [
   ["path", { d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", key: "1p45f6" }],
   ["path", { d: "M21 3v5h-5", key: "1q7to0" }]
-]);
-
-// ../../../../../../dev/copis/node_modules/lucide-react/dist/esm/icons/search.js
-var Search = createLucideIcon("Search", [
-  ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }],
-  ["path", { d: "m21 21-4.3-4.3", key: "1qie3q" }]
 ]);
 
 // ../../../../../../dev/copis/node_modules/lucide-react/dist/esm/icons/settings.js
@@ -1254,13 +201,6 @@ var Settings = createLucideIcon("Settings", [
     }
   ],
   ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
-]);
-
-// ../../../../../../dev/copis/node_modules/lucide-react/dist/esm/icons/timer.js
-var Timer = createLucideIcon("Timer", [
-  ["line", { x1: "10", x2: "14", y1: "2", y2: "2", key: "14vaq8" }],
-  ["line", { x1: "12", x2: "15", y1: "14", y2: "11", key: "17fdiu" }],
-  ["circle", { cx: "12", cy: "14", r: "8", key: "1e1u0o" }]
 ]);
 
 // ../../../../../../dev/copis/node_modules/lucide-react/dist/esm/icons/trash-2.js
@@ -1283,12 +223,6 @@ var UsersRound = createLucideIcon("UsersRound", [
   ["path", { d: "M18 21a8 8 0 0 0-16 0", key: "3ypg7q" }],
   ["circle", { cx: "10", cy: "8", r: "5", key: "o932ke" }],
   ["path", { d: "M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3", key: "10s06x" }]
-]);
-
-// ../../../../../../dev/copis/node_modules/lucide-react/dist/esm/icons/x.js
-var X = createLucideIcon("X", [
-  ["path", { d: "M18 6 6 18", key: "1bl5f8" }],
-  ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
 ]);
 // dsh-plugins/copis-creation-web/src/client.tsx
 var import_react5 = require("react");
@@ -1818,18 +752,9 @@ function registerSessionCompletion(ctx, getBridge, host = {
 // dsh-plugins/copis-creation-web/src/client.tsx
 var jsx_runtime3 = require("react/jsx-runtime");
 var CREATION_STYLES_ID = "copis-creation-web-styles";
-var { atom, useAtom } = require_jotai();
-var menuExpandedAtom = atom(false);
-var pinnedMenuIdsAtom = atom(DEFAULT_DSH_PINNED_MENU_IDS);
 var WORKSPACE_GROUP_CHAT = { id: "group-chat", label: "群聊协作", icon: UsersRound, view: "group-chat" };
 var SIDEBAR_MENU_ITEMS = [
-  { id: "search", label: "搜索", icon: Search, action: "search" },
-  { id: "schedule", label: "日程表", icon: CalendarClock, view: "planning", tab: "schedule" },
-  { id: "automations", label: "定时任务", icon: Timer, view: "automations" },
-  { id: "memory", label: "记忆", icon: Brain, view: "memory" },
   { id: "knowledge", label: "知识库", icon: BookOpen, view: "knowledge" },
-  { id: "expert-team", label: "专家团队", icon: UsersRound, view: "expert-team" },
-  { id: "agent-skills", label: "技能市场", icon: Puzzle, view: "agent-skills" },
   { id: "fund-stock", label: "我的投资", icon: TrendingUp, view: "fund-stock" }
 ];
 var CREATION_UI_CSS = `
@@ -1837,6 +762,11 @@ var CREATION_UI_CSS = `
   [class*="logoRow"],
   [class*="_localBuildBrand"],
   [class*="localBuildBrand"] {
+    display: none !important;
+  }
+
+  /* 仅隐藏 DSH 欢迎标题右侧的预览版徽标。 */
+  .pXSMma_titleGroup > .pXSMma_previewBadge {
     display: none !important;
   }
 
@@ -1875,6 +805,7 @@ var CREATION_UI_CSS = `
   .copis-room-action-menu {
     position:fixed; position-anchor:var(--copis-room-anchor); inset:auto; top:anchor(bottom); right:anchor(right);
     position-try-fallbacks:flip-block; margin:5px 0; width:158px; padding:4px; box-sizing:border-box;
+    background: var(--dsw-alias-bg-base, #ffffff);
     color:var(--dsw-alias-label-primary,#242832);
     border:1px solid color-mix(in srgb,currentColor 14%,transparent); border-radius:9px; box-shadow:0 6px 18px #0002;
   }
@@ -1884,7 +815,7 @@ var CREATION_UI_CSS = `
   .copis-room-action-menu svg { width:15px; height:15px; }
   .copis-room-sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
   .copis-menu-item > .copis-room-unread-slot { display:flex; flex:0 0 8px; width:8px; height:8px; align-items:center; justify-content:center; }
-  .copis-room-unread-dot { display:block; flex:0 0 7px; width:7px; height:7px; border-radius:50%; background:#ef4444; }
+  .copis-room-unread-dot { display:block; flex:0 0 6px; width:6px; height:6px; border-radius:50%; background:var(--creation-ui-primary, #6c00cc); }
   .copis-workspace-group-entry { position:relative; }
   .copis-workspace-group-entry > .copis-room-unread-dot { position:absolute; top:3px; right:3px; }
   .copis-room-children { margin-block-start:6px; padding-inline-start:16px; min-width:0; }
@@ -1907,34 +838,6 @@ var CREATION_UI_CSS = `
     padding: 0 2px;
   }
 
-  .copis-menu-heading,
-  .copis-menu-item {
-    font-size: 14px;
-  }
-
-  .copis-menu-heading {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 8px 8px 3px;
-    color: var(--dsw-alias-label-secondary, #71717a);
-    font-weight: 600;
-  }
-
-  .copis-menu-section > .copis-menu-row,
-  .copis-menu-section > .copis-menu-toggle {
-    margin-inline-start: 16px;
-    width: calc(100% - 16px);
-  }
-
-  .copis-menu-section .copis-menu-toggle {
-    min-height: 26px;
-    color: var(--dsw-alias-label-secondary, #71717a);
-    font-size: 12px;
-  }
-
-  .copis-settings-entry { margin-top: 5px; }
-
   .copis-menu-item {
     appearance: none;
     box-sizing: border-box;
@@ -1950,22 +853,28 @@ var CREATION_UI_CSS = `
     color: var(--dsw-alias-label-primary, inherit);
     font-weight: 400;
     line-height: 1.25;
+    font-size: 14px;
     text-align: left;
     cursor: pointer;
     transition: background-color 120ms ease, color 120ms ease;
     user-select: none;
   }
 
-  .copis-menu-row:hover > .copis-menu-item,
-  .copis-menu-row:focus-within > .copis-menu-item,
-  .copis-menu-item:hover:where(:not(.copis-room-toggle)),
+  .copis-menu-item:hover:where(:not(.copis-room-toggle, [data-copis-menu-id], .copis-settings-entry)),
   .copis-menu-item:focus-visible,
   .copis-menu-item[data-active="true"],
-  .copis-rail-menu-item:hover:where(:not(.copis-workspace-group-entry)),
+  .copis-rail-menu-item:hover:where(:not(.copis-workspace-group-entry, [data-copis-menu-id], .copis-settings-entry)),
   .copis-rail-menu-item:focus-visible,
   .copis-rail-menu-item[data-active="true"] {
     background: var(--creation-ui-primary-background, rgba(108, 0, 204, 0.15));
     color: var(--creation-ui-primary, #6c00cc);
+  }
+
+  /* 功能项悬停与 DSH 原生菜单使用同一底色；选中态仍使用创造模式强调色。 */
+  :is(.copis-menu-item, .copis-rail-menu-item)[data-copis-menu-id]:hover:not([data-active="true"]),
+  :is(.copis-menu-item, .copis-rail-menu-item).copis-settings-entry:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary, inherit);
   }
 
   .copis-menu-item[data-active="true"] {
@@ -1986,7 +895,6 @@ var CREATION_UI_CSS = `
   }
   .copis-room-row > .copis-menu-item[data-active="true"] { font-weight:500; }
 
-  .copis-menu-heading svg,
   .copis-menu-item svg {
     flex: none;
     width: 15px;
@@ -2004,47 +912,6 @@ var CREATION_UI_CSS = `
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .copis-menu-row {
-    position: relative;
-    min-width: 0;
-  }
-
-  .copis-menu-pin-btn {
-    position: absolute;
-    inset-inline-end: 8px;
-    top: 50%;
-    transform: translateY(-50%);
-    height: 20px;
-    padding: 0 7px;
-    border: 1px solid currentColor;
-    border-radius: 9999px;
-    background: transparent;
-    color: var(--creation-ui-primary, #6c00cc);
-    font-size: 11px;
-    line-height: 1;
-    cursor: pointer;
-    white-space: nowrap;
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  .copis-menu-row:is(:hover, :focus-within) > .copis-menu-pin-btn {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .copis-menu-row:is(:hover, :focus-within) > .copis-menu-item {
-    padding-inline-end: 76px !important;
-  }
-
-  .copis-menu-pin-btn:is(:hover, :focus-visible) {
-    background: var(--creation-ui-primary-background, rgba(108, 0, 204, 0.15));
-  }
-
-  .copis-menu-pin-btn:disabled {
-    cursor: default;
   }
 
   .copis-rail-menu-section {
@@ -2569,154 +1436,6 @@ var CREATION_UI_CSS = `
   }
 
   /* 搜索浮层全局遮罩与弹窗：保持底层 DSH 视图完全可见，绝不触发全黑全白 */
-  .copis-search-modal-backdrop {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 1000;
-    background: rgba(0, 0, 0, 0.45);
-    backdrop-filter: blur(2px);
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding-top: 14vh;
-    animation: copis-search-modal-fade-in 140ms ease-out;
-  }
-
-  @keyframes copis-search-modal-fade-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-
-  .copis-room-action-menu,
-  .copis-search-modal-card {
-    background: var(--dsw-alias-bg-base, #ffffff);
-  }
-
-  .copis-search-modal-card {
-    width: 580px;
-    max-width: calc(100vw - 32px);
-    max-height: 520px;
-    color: var(--dsw-alias-label-primary, #18181b);
-    border: 1px solid var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.1));
-    border-radius: 12px;
-    box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.05);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    font-family: var(--dsw-font-family, system-ui, sans-serif);
-    animation: copis-search-modal-scale-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  @keyframes copis-search-modal-scale-in {
-    from {
-      opacity: 0;
-      transform: scale(0.96) translateY(-8px);
-    }
-    to {
-      opacity: 1;
-      transform: scale(1) translateY(0);
-    }
-  }
-
-  .copis-search-input-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 14px;
-    border-bottom: 0.5px solid var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.08));
-    flex-shrink: 0;
-  }
-
-  .copis-search-main-input {
-    flex: 1;
-    background: transparent;
-    border: none;
-    outline: none;
-    font-size: 14px;
-    color: var(--dsw-alias-label-primary, inherit);
-    line-height: 20px;
-  }
-
-  .copis-search-main-input::placeholder {
-    color: var(--dsw-alias-label-tertiary, #a1a1aa);
-  }
-
-  .copis-search-submit-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 500;
-    background: rgba(255, 255, 255, 0.15);
-    color: #ffffff;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    cursor: pointer;
-    transition: all 120ms ease;
-  }
-
-  .copis-search-submit-btn:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.22);
-    border-color: rgba(255, 255, 255, 0.2);
-  }
-
-  .copis-search-submit-btn:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-
-  .copis-search-results-list {
-    max-height: 380px;
-    overflow-y: auto;
-    padding: 4px 0;
-  }
-
-  .copis-search-item-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 14px;
-    cursor: pointer;
-    border: none;
-    background: transparent;
-    width: 100%;
-    text-align: left;
-    color: inherit;
-    font-family: inherit;
-    transition: background-color 100ms ease;
-  }
-
-  .copis-search-item-row:hover,
-  .copis-search-item-row[data-selected="true"] {
-    background: rgba(255, 255, 255, 0.08) !important;
-  }
-
-  .copis-search-badge-creation {
-    font-size: 10px;
-    padding: 1px 6px;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.08);
-    color: #e4e4e7;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    font-weight: 500;
-    flex-shrink: 0;
-  }
-
-  .copis-search-footer {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 8px 14px;
-    border-top: 0.5px solid var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.06));
-    font-size: 11px;
-    color: var(--dsw-alias-label-tertiary, #a1a1aa);
-    background: var(--dsw-alias-bg-base, inherit);
-    flex-shrink: 0;
-  }
 `;
 function installCreationStyles() {
   if (typeof document === "undefined")
@@ -2756,14 +1475,6 @@ function requestRoomDirectory(tab) {
   else
     window.postMessage({ type: "COPIS_NAVIGATE", view: "group-chat", tab }, "*");
 }
-function sendSearchRequest() {
-  window.dispatchEvent(new CustomEvent("COPIS_OPEN_SEARCH_MODAL"));
-  if (window.copisBridge?.openSearch) {
-    window.copisBridge.openSearch();
-    return;
-  }
-  window.postMessage({ type: "COPIS_OPEN_SEARCH" }, "*");
-}
 function attachSidebarMenu(element) {
   const sidebar = element.closest('[class*="_root"]') ?? element.closest('[class*="SidebarRoot"]') ?? element.closest('[class*="_sidebarCol"], [class*="sidebarCol"]') ?? element.closest("aside");
   if (!sidebar)
@@ -2792,10 +1503,6 @@ function attachSidebarMenu(element) {
 var cachedCordisContext = null;
 function CreationSidebarNavigation(props) {
   const [activeView, setActiveView] = import_react5.useState("conversations");
-  const [expanded, setExpanded] = useAtom(menuExpandedAtom);
-  const [pinnedMenuIds, setPinnedMenuIds] = useAtom(pinnedMenuIdsAtom);
-  const [pinsReady, setPinsReady] = import_react5.useState(false);
-  const [savingPins, setSavingPins] = import_react5.useState(false);
   const rootRef = import_react5.useRef(null);
   const [menuHost, setMenuHost] = import_react5.useState(null);
   const isSubviewActive = activeView !== "conversations";
@@ -2889,30 +1596,6 @@ function CreationSidebarNavigation(props) {
     }
   }, [isSubviewActive]);
   import_react5.useEffect(() => {
-    const handlePopState = () => {
-      const path = window.location.pathname.toLowerCase();
-      if (path.includes("planning"))
-        setActiveView("planning");
-      else if (path.includes("automations"))
-        setActiveView("automations");
-      else if (path.includes("memory"))
-        setActiveView("memory");
-      else if (path.includes("knowledge"))
-        setActiveView("knowledge");
-      else if (path.includes("expert-team"))
-        setActiveView("expert-team");
-      else if (path.includes("agent-skills"))
-        setActiveView("agent-skills");
-      else if (path.includes("fund-stock"))
-        setActiveView("fund-stock");
-      else
-        setActiveView("conversations");
-    };
-    handlePopState();
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
-  import_react5.useEffect(() => {
     const handleActiveViewMessage = (event) => {
       if (event.data && typeof event.data === "object") {
         const d = event.data;
@@ -2942,26 +1625,7 @@ function CreationSidebarNavigation(props) {
     window.addEventListener("message", handleActiveViewMessage);
     return () => window.removeEventListener("message", handleActiveViewMessage);
   }, []);
-  import_react5.useEffect(() => {
-    const bridge = window.copisBridge;
-    if (!bridge?.getPinnedMenuItems)
-      return;
-    let active = true;
-    bridge.getPinnedMenuItems().then((ids) => {
-      if (!active)
-        return;
-      setPinnedMenuIds(Array.isArray(ids) ? ids : DEFAULT_DSH_PINNED_MENU_IDS);
-      setPinsReady(true);
-    }).catch((err) => console.warn("[Copis 功能] 读取固定菜单失败:", err));
-    return () => {
-      active = false;
-    };
-  }, [setPinnedMenuIds]);
   const selectItem = (item) => {
-    if (item.action === "search") {
-      sendSearchRequest();
-      return;
-    }
     if (!item.view)
       return;
     setActiveView(item.view);
@@ -2969,31 +1633,10 @@ function CreationSidebarNavigation(props) {
     document.documentElement?.classList.add("copis-subview-active");
     sendNavigation(item.view, item.tab);
   };
-  const togglePin = async (menuId) => {
-    const bridge = window.copisBridge;
-    if (!pinsReady || savingPins || !bridge?.setPinnedMenuItems)
-      return;
-    const next = SIDEBAR_MENU_ITEMS.filter(({ id }) => id === menuId ? !pinnedMenuIds.includes(id) : pinnedMenuIds.includes(id)).map(({ id }) => id);
-    setSavingPins(true);
-    setPinnedMenuIds(next);
-    try {
-      await bridge.setPinnedMenuItems(next);
-    } catch (err) {
-      setPinnedMenuIds(pinnedMenuIds);
-      console.warn("[Copis 功能] 保存固定菜单失败:", err);
-    } finally {
-      setSavingPins(false);
-    }
-  };
-  const pinned = SIDEBAR_MENU_ITEMS.filter(({ id }) => pinnedMenuIds.includes(id));
-  const unpinned = SIDEBAR_MENU_ITEMS.filter(({ id }) => !pinnedMenuIds.includes(id));
   const itemClass = wide ? "copis-menu-item" : "copis-rail-menu-item";
-  const ToggleIcon = expanded ? ChevronUp : ChevronDown;
-  const toggleLabel = expanded ? "收起" : "展开显示";
-  const renderMenuItem = (item, isPinned) => {
+  const renderMenuItem = (item) => {
     const Icon2 = item.icon;
-    const action = isPinned ? "取消固定" : "固定显示";
-    const button = /* @__PURE__ */ jsx_runtime3.jsxs("button", {
+    return /* @__PURE__ */ jsx_runtime3.jsxs("button", {
       type: "button",
       className: itemClass,
       "data-copis-menu-id": item.id,
@@ -3009,66 +1652,17 @@ function CreationSidebarNavigation(props) {
         }),
         wide && /* @__PURE__ */ jsx_runtime3.jsx("span", {
           children: item.label
-        }),
-        wide && item.badge && /* @__PURE__ */ jsx_runtime3.jsx("span", {
-          className: `copis-menu-badge ${item.badge === "BETA" ? "copis-menu-badge-beta" : "copis-menu-badge-flexible"}`,
-          children: item.badge
         })
       ]
     }, item.id);
-    return wide ? /* @__PURE__ */ jsx_runtime3.jsxs("div", {
-      className: "copis-menu-row",
-      children: [
-        button,
-        /* @__PURE__ */ jsx_runtime3.jsx("button", {
-          type: "button",
-          className: "copis-menu-pin-btn",
-          "aria-label": `${action}${item.label}`,
-          title: action,
-          disabled: !pinsReady || savingPins,
-          onClick: () => void togglePin(item.id),
-          children: action
-        })
-      ]
-    }, item.id) : button;
   };
   const menu = /* @__PURE__ */ jsx_runtime3.jsxs("div", {
     className: wide ? "copis-menu-section" : "copis-rail-menu-section",
     "data-copis-placement": "before-workspaces",
     role: "group",
-    "aria-label": "Copis功能",
+    "aria-label": "Copis",
     children: [
-      wide && /* @__PURE__ */ jsx_runtime3.jsxs("div", {
-        className: "copis-menu-heading",
-        children: [
-          /* @__PURE__ */ jsx_runtime3.jsx(LayoutGrid, {
-            size: 16,
-            strokeWidth: 1.8,
-            "aria-hidden": "true"
-          }),
-          /* @__PURE__ */ jsx_runtime3.jsx("span", {
-            children: "Copis功能"
-          })
-        ]
-      }),
-      pinned.map((item) => renderMenuItem(item, true)),
-      unpinned.length > 0 && /* @__PURE__ */ jsx_runtime3.jsxs("button", {
-        type: "button",
-        className: `${itemClass} copis-menu-toggle`,
-        "aria-expanded": expanded,
-        "aria-label": toggleLabel,
-        title: wide ? undefined : toggleLabel,
-        onClick: () => setExpanded(!expanded),
-        children: [
-          /* @__PURE__ */ jsx_runtime3.jsx(ToggleIcon, {
-            size: 14
-          }),
-          wide && /* @__PURE__ */ jsx_runtime3.jsx("span", {
-            children: toggleLabel
-          })
-        ]
-      }),
-      expanded && unpinned.map((item) => renderMenuItem(item, false)),
+      SIDEBAR_MENU_ITEMS.map(renderMenuItem),
       /* @__PURE__ */ jsx_runtime3.jsxs("button", {
         type: "button",
         className: `${itemClass} copis-settings-entry`,
@@ -3129,365 +1723,77 @@ function CreationSidebarNavigation(props) {
     ]
   });
 }
-function HighlightSearchText({ text, query }) {
-  if (!query || !query.trim())
-    return /* @__PURE__ */ jsx_runtime3.jsx(jsx_runtime3.Fragment, {
-      children: text
-    });
-  const trimmed = query.trim();
-  const lowerText = text.toLowerCase();
-  const lowerQuery = trimmed.toLowerCase();
-  const parts = [];
-  let lastIndex = 0;
-  let idx = lowerText.indexOf(lowerQuery);
-  while (idx !== -1) {
-    if (idx > lastIndex) {
-      parts.push(/* @__PURE__ */ jsx_runtime3.jsx("span", {
-        children: text.slice(lastIndex, idx)
-      }, `t-${lastIndex}`));
-    }
-    parts.push(/* @__PURE__ */ jsx_runtime3.jsx("mark", {
-      style: {
-        background: "rgba(255, 255, 255, 0.18)",
-        color: "#ffffff",
-        borderRadius: 2,
-        padding: "0 2px",
-        fontWeight: 600
-      },
-      children: text.slice(idx, idx + trimmed.length)
-    }, `m-${idx}`));
-    lastIndex = idx + trimmed.length;
-    idx = lowerText.indexOf(lowerQuery, lastIndex);
-  }
-  if (lastIndex < text.length) {
-    parts.push(/* @__PURE__ */ jsx_runtime3.jsx("span", {
-      children: text.slice(lastIndex)
-    }, `end-${lastIndex}`));
-  }
-  return /* @__PURE__ */ jsx_runtime3.jsx(jsx_runtime3.Fragment, {
-    children: parts
-  });
-}
-function CopisSearchModal(props) {
-  const [query, setQuery] = import_react5.useState("");
-  const [committedQuery, setCommittedQuery] = import_react5.useState("");
-  const [hasSearched, setHasSearched] = import_react5.useState(false);
-  const [titleResults, setTitleResults] = import_react5.useState([]);
-  const [selectedIndex, setSelectedIndex] = import_react5.useState(0);
-  const inputRef = import_react5.useRef(null);
-  const isComposingRef = import_react5.useRef(false);
+function CopisShellOverlayManager({ ctx }) {
   import_react5.useEffect(() => {
-    if (props.open) {
-      setTimeout(() => {
-        inputRef.current?.focus();
-      }, 50);
-    } else {
-      setQuery("");
-      setCommittedQuery("");
-      setTitleResults([]);
-      setHasSearched(false);
-      setSelectedIndex(0);
-    }
-  }, [props.open]);
-  const runSearch = import_react5.useCallback(() => {
-    const q = query.trim();
-    if (!q) {
-      setTitleResults([]);
-      setHasSearched(false);
-      setCommittedQuery("");
-      return;
-    }
-    setCommittedQuery(q);
-    setHasSearched(true);
-    setSelectedIndex(0);
-    const qLower = q.toLowerCase();
-    const titles = [];
-    try {
-      const listSnapshot = props.ctx.sessions?.list?.getSnapshot();
-      if (listSnapshot?.byId) {
-        for (const [id, s] of Object.entries(listSnapshot.byId)) {
-          const t = s?.title || "新会话";
-          if (t.toLowerCase().includes(qLower)) {
-            titles.push({
-              id,
-              title: t,
-              updatedAt: s?.updatedAt || s?.createdAt || 0
-            });
-          }
-        }
-      }
-    } catch (err) {
-      console.warn("[CopisSearchModal] 读取 DSH 会话失败:", err);
-    }
-    titles.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-    setTitleResults(titles);
-  }, [query, props.ctx.sessions]);
-  const navigateToResult = import_react5.useCallback((item) => {
-    props.onClose();
-    props.ctx.uiWorkspace.openSession(item.id);
-  }, [props.ctx.uiWorkspace, props.onClose]);
-  const handleKeyDown = import_react5.useCallback((e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      props.onClose();
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setSelectedIndex((prev) => titleResults.length > 0 ? (prev + 1) % titleResults.length : 0);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setSelectedIndex((prev) => titleResults.length > 0 ? (prev - 1 + titleResults.length) % titleResults.length : 0);
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      if (isComposingRef.current)
-        return;
-      if (query.trim() !== committedQuery || !hasSearched) {
-        runSearch();
-      } else if (titleResults[selectedIndex]) {
-        navigateToResult(titleResults[selectedIndex]);
-      }
-    }
-  }, [titleResults, committedQuery, hasSearched, navigateToResult, props, query, runSearch, selectedIndex]);
-  if (!props.open)
-    return null;
-  const isQueryDirty = query.trim() !== committedQuery;
-  return /* @__PURE__ */ jsx_runtime3.jsx("div", {
-    className: "copis-search-modal-backdrop",
-    onClick: (e) => {
-      if (e.target === e.currentTarget) {
-        props.onClose();
-      }
-    },
-    children: /* @__PURE__ */ jsx_runtime3.jsxs("div", {
-      className: "copis-search-modal-card",
-      onKeyDown: handleKeyDown,
-      children: [
-        /* @__PURE__ */ jsx_runtime3.jsxs("div", {
-          className: "copis-search-input-row",
-          children: [
-            /* @__PURE__ */ jsx_runtime3.jsx(Search, {
-              size: 16,
-              style: { color: "var(--dsw-alias-label-tertiary, #a1a1aa)", flexShrink: 0 }
-            }),
-            /* @__PURE__ */ jsx_runtime3.jsx("input", {
-              ref: inputRef,
-              type: "text",
-              className: "copis-search-main-input",
-              value: query,
-              placeholder: "输入关键词，按 Enter 或点击搜索",
-              onChange: (e) => setQuery(e.target.value),
-              onCompositionStart: () => {
-                isComposingRef.current = true;
-              },
-              onCompositionEnd: () => {
-                isComposingRef.current = false;
-              }
-            }),
-            query && /* @__PURE__ */ jsx_runtime3.jsx("button", {
-              type: "button",
-              onClick: () => {
-                setQuery("");
-                setCommittedQuery("");
-                setTitleResults([]);
-                setHasSearched(false);
-                setSelectedIndex(0);
-                inputRef.current?.focus();
-              },
-              style: {
-                background: "transparent",
-                border: "none",
-                cursor: "pointer",
-                color: "var(--dsw-alias-label-tertiary, #a1a1aa)",
-                padding: "2px",
-                display: "inline-flex",
-                alignItems: "center"
-              },
-              title: "清空",
-              children: /* @__PURE__ */ jsx_runtime3.jsx(X, {
-                size: 14
-              })
-            }),
-            /* @__PURE__ */ jsx_runtime3.jsxs("button", {
-              type: "button",
-              className: "copis-search-submit-btn",
-              disabled: !query.trim(),
-              onClick: () => runSearch(),
-              children: [
-                /* @__PURE__ */ jsx_runtime3.jsx(Search, {
-                  size: 13
-                }),
-                /* @__PURE__ */ jsx_runtime3.jsx("span", {
-                  children: "搜索"
-                })
-              ]
-            })
-          ]
-        }),
-        /* @__PURE__ */ jsx_runtime3.jsxs("div", {
-          className: "copis-search-results-list",
-          children: [
-            !hasSearched && /* @__PURE__ */ jsx_runtime3.jsx("div", {
-              style: { padding: "36px 16px", textAlign: "center", fontSize: "13px", color: "var(--dsw-alias-label-tertiary, #a1a1aa)" },
-              children: "输入关键词后按 Enter 或点击搜索开始查找"
-            }),
-            hasSearched && titleResults.length === 0 && /* @__PURE__ */ jsx_runtime3.jsxs("div", {
-              style: { padding: "36px 16px", textAlign: "center", fontSize: "13px", color: "var(--dsw-alias-label-tertiary, #a1a1aa)" },
-              children: [
-                '未找到与 "',
-                committedQuery,
-                '" 匹配的会话标题'
-              ]
-            }),
-            titleResults.length > 0 && /* @__PURE__ */ jsx_runtime3.jsxs("div", {
-              children: [
-                /* @__PURE__ */ jsx_runtime3.jsxs("div", {
-                  style: { padding: "6px 14px 2px", fontSize: "11px", fontWeight: 600, color: "var(--dsw-alias-label-tertiary, #a1a1aa)", textTransform: "uppercase" },
-                  children: [
-                    "会话匹配 (",
-                    titleResults.length,
-                    ")"
-                  ]
-                }),
-                titleResults.map((item, idx) => /* @__PURE__ */ jsx_runtime3.jsxs("button", {
-                  type: "button",
-                  className: "copis-search-item-row",
-                  "data-selected": selectedIndex === idx ? "true" : "false",
-                  onClick: () => navigateToResult(item),
-                  onMouseEnter: () => setSelectedIndex(idx),
-                  children: [
-                    /* @__PURE__ */ jsx_runtime3.jsx("span", {
-                      className: "copis-search-badge-creation",
-                      children: "创造"
-                    }),
-                    /* @__PURE__ */ jsx_runtime3.jsx("span", {
-                      style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "13px", fontWeight: 500 },
-                      children: /* @__PURE__ */ jsx_runtime3.jsx(HighlightSearchText, {
-                        text: item.title,
-                        query: committedQuery
-                      })
-                    })
-                  ]
-                }, `title-${item.id}-${idx}`))
-              ]
-            })
-          ]
-        }),
-        /* @__PURE__ */ jsx_runtime3.jsxs("div", {
-          className: "copis-search-footer",
-          children: [
-            /* @__PURE__ */ jsx_runtime3.jsxs("span", {
-              children: [
-                "↵ ",
-                isQueryDirty || !hasSearched ? "搜索" : "打开"
-              ]
-            }),
-            /* @__PURE__ */ jsx_runtime3.jsx("span", {
-              children: "↑↓ 选择"
-            }),
-            /* @__PURE__ */ jsx_runtime3.jsx("span", {
-              children: "Esc 关闭"
-            })
-          ]
-        })
-      ]
-    })
-  });
-}
-function CopisShellOverlayManager(props) {
-  const [searchOpen, setSearchOpen] = import_react5.useState(false);
-  const { ctx } = props;
-  import_react5.useEffect(() => {
-    const handleOpenSearch = () => setSearchOpen(true);
     const key = "copis.dsh.lastNewSessionRequest";
-    let draftInFlight;
+    let browserInFlight;
+    let deferred;
     let disposed = false;
     const report = (id, accepted) => {
       if (!disposed)
         window.copisBridge?.navigate?.("conversations", `dsh-session-${accepted ? "accepted" : "failed"}:${id}`);
     };
-    const openDraft = async (id, draft, bindBrowserTool) => {
+    const openBrowserSession = async (id) => {
       try {
-        const { sessions, conversation } = ctx;
-        if (!sessions || !conversation)
-          throw new Error("DSH 会话或输入服务未就绪");
+        const { sessions } = ctx;
+        if (!sessions)
+          throw new Error("DSH 会话服务未就绪");
         const sessionId = await sessions.create();
         if (disposed)
           return;
-        await sessions.using(sessionId, { source: "copisBrowserDraft" }, ({ binding }) => {
-          if (disposed)
-            return;
-          const result = conversation.input.requestDraftInitialization(binding, { prompt: draft, whenDraftExists: "keep" });
-          if (result !== "applied")
-            throw new Error("DSH 无法初始化网页草稿");
-          ctx.uiWorkspace.openSession(sessionId);
-          window.sessionStorage.setItem(key, id);
-        });
-        if (bindBrowserTool && !disposed) {
-          await window.copisBridge?.bindBrowserTool?.(id, sessionId).catch(() => false);
-        }
+        if (await window.copisBridge?.bindBrowserTool?.(id, sessionId) !== true)
+          return report(id, false);
+        if (disposed)
+          return;
+        ctx.uiWorkspace.openSession(sessionId);
+        window.sessionStorage.setItem(key, id);
         report(id, true);
       } catch {
         report(id, false);
       } finally {
-        draftInFlight = undefined;
+        browserInFlight = undefined;
+        const next = deferred;
+        deferred = undefined;
+        if (next && !disposed)
+          handleMessage(next);
       }
-    };
-    const handleNewSession = (event) => {
-      if (event.source && event.source !== window)
-        return;
-      if (event.data?.type !== "COPIS_DSH_NEW_SESSION")
-        return;
-      const { requestId: id, draft } = event.data;
-      if (typeof id !== "string" || !id || id.length > 128)
-        return;
-      if (window.sessionStorage.getItem(key) === id)
-        return report(id, true);
-      if (draftInFlight)
-        return;
-      if (draft !== undefined) {
-        if (typeof draft !== "string" || !draft.trim() || draft.length > DSH_WEB_PAGE_DRAFT_LIMIT)
-          return report(id, false);
-        draftInFlight = id;
-        openDraft(id, draft, event.data.bindBrowserTool === true);
-        return;
-      }
-      setSearchOpen(false);
-      ctx.uiWorkspace.startSession();
-      window.sessionStorage.setItem(key, id);
-      report(id, true);
     };
     const handleMessage = (event) => {
       if (event.source && event.source !== window)
         return;
-      const type = event.data?.type;
-      if (type === "COPIS_DSH_NEW_SESSION")
-        handleNewSession(event);
-      else if (type === "COPIS_OPEN_SEARCH_MODAL" || type === "COPIS_OPEN_SEARCH")
-        setSearchOpen(true);
-    };
-    const handleKeyDown = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setSearchOpen(true);
+      if (event.data?.type !== "COPIS_DSH_NEW_SESSION")
+        return;
+      const { requestId: id, bindBrowserTool } = event.data;
+      if (typeof id !== "string" || !id || id.length > 128)
+        return;
+      if (window.sessionStorage.getItem(key) === id)
+        return report(id, true);
+      if (browserInFlight) {
+        if (browserInFlight !== id)
+          deferred = event;
+        return;
       }
+      if (typeof bindBrowserTool === "boolean") {
+        if (!bindBrowserTool)
+          return report(id, false);
+        browserInFlight = id;
+        openBrowserSession(id);
+        return;
+      }
+      ctx.uiWorkspace.startSession();
+      window.sessionStorage.setItem(key, id);
+      report(id, true);
     };
-    window.addEventListener("COPIS_OPEN_SEARCH_MODAL", handleOpenSearch);
     window.addEventListener("message", handleMessage);
-    window.addEventListener("keydown", handleKeyDown);
     window.copisBridge?.navigate?.("conversations", "dsh-client-ready");
     return () => {
       disposed = true;
-      window.removeEventListener("COPIS_OPEN_SEARCH_MODAL", handleOpenSearch);
       window.removeEventListener("message", handleMessage);
-      window.removeEventListener("keydown", handleKeyDown);
     };
   }, [ctx]);
-  return searchOpen ? /* @__PURE__ */ jsx_runtime3.jsx(CopisSearchModal, {
-    open: true,
-    onClose: () => setSearchOpen(false),
-    ctx: props.ctx
-  }) : null;
+  return null;
 }
-var inject = ["slots", "layout", "sessions", "workspaces", "documentPreviews", "remote.session", "sidebarRight", "uiWorkspace", "conversation"];
+var inject = ["slots", "layout", "sessions", "workspaces", "documentPreviews", "remote.session", "sidebarRight", "uiWorkspace"];
 function apply(ctx) {
   cachedCordisContext = ctx;
   console.log("[Copis Creation Web] 客户端插件正在激活...", ctx);

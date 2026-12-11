@@ -6,6 +6,7 @@ import { workingSettingsOpenAtom } from './working-atoms'
 
 /** DSH 原生视图的临时分栏挂载点，视图本身仍由创造模式统一管理。 */
 export const browserDshPaneHostAtom = atom<HTMLDivElement | null>(null)
+export const browserDshPageTargetAtom = atom<NavigateWebTabInput | null>(null)
 
 export const dshReturnToSessionAtom = atom(0)
 /** 宿主从网页或设置返回时，同时收起原生网页，避免后续快照重新激活它。 */
@@ -22,10 +23,11 @@ export const showDshConversationAtom = atom(null, (_get, set) => {
   set(dshReturnToSessionAtom, (n) => n + 1)
 })
 /** IPC 投递并不表示插件已经接收；只在收到队首请求的回执后出队。 */
-export const pendingDshNewSessionsAtom = atom<Array<{ id: string; draft?: string; browserTarget?: NavigateWebTabInput }>>([])
-export const requestDshNewSessionAtom = atom(null, (_get, set, draft?: string, browserTarget?: NavigateWebTabInput) => {
+export const pendingDshNewSessionsAtom = atom<Array<{ id: string; browserTarget?: NavigateWebTabInput }>>([])
+export const browserDshSessionPendingAtom = atom(get => get(pendingDshNewSessionsAtom).some(request => request.browserTarget))
+export const requestDshNewSessionAtom = atom(null, (_get, set, browserTarget?: NavigateWebTabInput) => {
   const id = crypto.randomUUID()
-  set(pendingDshNewSessionsAtom, (queue) => [...queue, { id, draft, browserTarget }])
+  set(pendingDshNewSessionsAtom, (queue) => [...queue, { id, browserTarget }])
 })
 export const cancelBrowserDshNewSessionsAtom = atom(null, (get, set) => {
   const queue = get(pendingDshNewSessionsAtom)
@@ -33,4 +35,12 @@ export const cancelBrowserDshNewSessionsAtom = atom(null, (get, set) => {
 })
 export const acknowledgeDshNewSessionAtom = atom(null, (_get, set, id: string) => {
   set(pendingDshNewSessionsAtom, (queue) => queue[0]?.id === id ? queue.slice(1) : queue)
+})
+
+export const rejectDshNewSessionAtom = atom(null, (get, set, id: string) => {
+  const [request] = get(pendingDshNewSessionsAtom)
+  if (request?.id !== id) return false
+  set(acknowledgeDshNewSessionAtom, id)
+  if (request.browserTarget) set(browserDshPageTargetAtom, null)
+  return true
 })

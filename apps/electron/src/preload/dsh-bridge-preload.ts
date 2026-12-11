@@ -8,7 +8,7 @@
  */
 
 import { contextBridge, ipcRenderer } from 'electron'
-import { DSH_CORDIS_IPC_CHANNELS, AGENT_IPC_CHANNELS, DEFAULT_DSH_PINNED_MENU_IDS, isDshExpandedSidebarWidth, type DshClientEvent, type DshMediaPreviewResult } from '@copis/shared'
+import { DSH_CORDIS_IPC_CHANNELS, AGENT_IPC_CHANNELS, isDshExpandedSidebarWidth, type DshClientEvent, type DshMediaPreviewResult } from '@copis/shared'
 import { SETTINGS_IPC_CHANNELS } from '../types'
 
 let currentThemeIsDark: boolean | null = null
@@ -154,6 +154,10 @@ function applyCustomThemeColors(agentColor?: string, creationColor?: string): vo
     css += `  --dsw-specific-sidebar-nav-item-active-accent: ${creationColor} !important;\n`
   }
   css += '}\n'
+  if (creationColor) {
+    // 只同步浅色用户消息的原生气泡底色，不影响复用同一变量的其他区域。
+    css += 'body:not([data-ds-dark-theme]) [data-message-bubble] { --dsw-specific-bubble: var(--creation-ui-primary-background); }\n'
+  }
   styleEl.textContent = css
 }
 
@@ -191,10 +195,6 @@ const copisBridge = {
   },
   switchMode: (mode: string) => {
     ipcRenderer.send(DSH_CORDIS_IPC_CHANNELS.CLIENT_EVENT, { type: 'COPIS_SWITCH_MODE', mode })
-  },
-  openSearch: () => {
-    window.dispatchEvent(new CustomEvent('COPIS_OPEN_SEARCH_MODAL'))
-    ipcRenderer.send(DSH_CORDIS_IPC_CHANNELS.CLIENT_EVENT, { type: 'COPIS_OPEN_SEARCH' })
   },
   getAgentSessions: () => {
     return ipcRenderer.invoke(AGENT_IPC_CHANNELS.LIST_SESSIONS)
@@ -243,19 +243,7 @@ const copisBridge = {
   getActiveWorkspacePath: (cwd?: string) => {
     return ipcRenderer.invoke(DSH_CORDIS_IPC_CHANNELS.GET_ACTIVE_WORKSPACE_PATH, cwd)
   },
-  getPinnedMenuItems: async (): Promise<string[]> => {
-    const settings = await ipcRenderer.invoke(SETTINGS_IPC_CHANNELS.GET)
-    if (Array.isArray(settings?.pinnedDshSidebarMenuItems)) return settings.pinnedDshSidebarMenuItems
-    const previouslyHidden = Array.isArray(settings?.hiddenSidebarMenuItems) ? settings.hiddenSidebarMenuItems : []
-    // 旧版被隐藏的默认项改为未固定，可从「展开显示」找回。
-    return DEFAULT_DSH_PINNED_MENU_IDS.filter((id) => !previouslyHidden.includes(id))
-  },
-  setPinnedMenuItems: async (ids: string[]): Promise<void> => {
-    if (!Array.isArray(ids) || ids.length > 32 || ids.some((id) => typeof id !== 'string' || !/^[a-z-]{1,32}$/.test(id))) {
-      throw new TypeError('无效的固定菜单项')
-    }
-    await ipcRenderer.invoke(SETTINGS_IPC_CHANNELS.UPDATE, { pinnedDshSidebarMenuItems: [...new Set(ids)] })
-  },
+
 }
 
 try {
@@ -272,7 +260,6 @@ window.addEventListener('message', (event) => {
   if (
     data.type === 'COPIS_NAVIGATE' ||
     data.type === 'COPIS_SWITCH_MODE' ||
-    data.type === 'COPIS_OPEN_SEARCH' ||
     data.type === 'COPIS_OPEN_SETTINGS' ||
     data.type === 'COPIS_OPEN_FEEDBACK' ||
     data.type === 'COPIS_DSH_SIDEBAR_INFO'
@@ -317,7 +304,14 @@ ipcRenderer.on(DSH_CORDIS_IPC_CHANNELS.DISPATCH_EVENT_TO_CLIENT, (_event, payloa
       agentThemeColor?: string
       creationThemeColor?: string
       subview?: string | null
+      sidebarWidth?: number
       view?: string
+    }
+    if (p.type === 'COPIS_DSH_SYNC_NATIVE_SETTINGS') {
+      if (isDshExpandedSidebarWidth(p.sidebarWidth)) {
+        document.documentElement?.style.setProperty('--copis-dsh-sidebar-width', `${Math.round(p.sidebarWidth)}px`)
+      }
+      reportNativeSettings(true)
     }
     if (p.type === 'COPIS_THEME_CHANGED') {
       if (typeof p.browserPane === 'boolean') {
@@ -327,9 +321,6 @@ ipcRenderer.on(DSH_CORDIS_IPC_CHANNELS.DISPATCH_EVENT_TO_CLIENT, (_event, payloa
       const nextAgentColor = p.agentThemeColor !== undefined ? (p.agentThemeColor || undefined) : currentCustomAgentColor
       const nextCreationColor = p.creationThemeColor !== undefined ? (p.creationThemeColor || undefined) : currentCustomCreationColor
       applyCustomThemeColors(nextAgentColor, nextCreationColor)
-    }
-    if (p.type === 'COPIS_OPEN_SEARCH_MODAL') {
-      window.dispatchEvent(new CustomEvent('COPIS_OPEN_SEARCH_MODAL'))
     }
     if (p.type === 'COPIS_SUBVIEW_CHANGE') {
       applySubviewActiveState(Boolean(p.subview))
@@ -731,6 +722,16 @@ function injectCopisThemeAccent(): void {
       border-right: none !important;
     }
 
+    /* 设置 portal 需要全宽，下面的 DSH frame 仍只绘制原宽侧栏，右侧透出 Copis 内容。 */
+    html:has(body.copis-subview-active [role="dialog"][data-shortcut-modal="settings"]),
+    body.copis-subview-active:has([role="dialog"][data-shortcut-modal="settings"]),
+    body.copis-subview-active:has([role="dialog"][data-shortcut-modal="settings"]) > #root {
+      background: transparent !important;
+    }
+    body.copis-subview-active:has([role="dialog"][data-shortcut-modal="settings"]) :is([class*="_frame"], [class*="frame"]):has(> [class*="sidebarCol"]) {
+      width: min(100%, var(--copis-dsh-sidebar-width, 280px)) !important;
+    }
+
     /* RC2 侧栏根节点为 div，覆盖原生抽屉保留的 48px 宽度差。 */
     body.copis-subview-active :is(.copis-creation-sidebar, .hHd-Xa_root, [class*="SidebarRoot_root"]) {
       box-sizing: border-box;
@@ -912,9 +913,21 @@ if (typeof document !== 'undefined') {
   }
 }
 
+// RC2 将原生设置面板 portal 到 body；观察面板本身，兼容菜单、快捷键和所有关闭路径。
+let lastNativeSettingsOpen: boolean | undefined
+function reportNativeSettings(force = false): void {
+  const open = !!document.querySelector('[role="dialog"][data-shortcut-modal="settings"]')
+  if (force || open !== lastNativeSettingsOpen) {
+    lastNativeSettingsOpen = open
+    ipcRenderer.send(DSH_CORDIS_IPC_CHANNELS.CLIENT_EVENT, { type: 'COPIS_DSH_NATIVE_SETTINGS', open })
+  }
+}
+
 /** 清理旧版菜单节点并同步原生侧栏按钮。 */
 function syncDshSidebarMenuDoms(): void {
   if (typeof document === 'undefined') return
+
+  reportNativeSettings()
 
   // 清理原生侧栏中可能遗留的旧版硬编码菜单节点（无 data-copis-placement），避免与独立插件菜单重复
   const legacySections = document.querySelectorAll(

@@ -876,7 +876,7 @@ export async function prepareAgentRpcRun(input: AgentSendInput, trustedRunId?: s
     ...(workspaceSlug ? { workspaceSlug } : {}),
     ...(workspace?.id ? { workspaceId: workspace.id } : {}),
     ...(session.sourceAutomationId ? { sourceAutomationId: session.sourceAutomationId } : {}),
-    automationEnabled: isBuiltinMcpUserEnabled('automation'),
+    automationEnabled: false,
     // 默认图片工具与内置图片 Skill 对齐；plan 模式不因默认分支新增副作用能力。
     imageGenerationEnabled: (!isSessionProfessional || queryPermissionMode !== 'plan') && (
       (isUserMainSession && trustedSource === undefined && queryPermissionMode !== 'plan')

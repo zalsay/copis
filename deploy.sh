@@ -734,7 +734,7 @@ if [[ "$RUST_ONLY" != '1' && "$OFFICECLI_ONLY" != '1' && "$NODE_RUNTIME_ONLY" !=
   DSH_VERSION="$DSH_ARCHIVE_VERSION"
 fi
 
-if [[ "$RUST_ONLY" != '1' && "$OFFICECLI_ONLY" != '1' && "$NODE_RUNTIME_ONLY" != '1' && "$ALIPAY_BOT_ONLY" != '1' && "$PLAYWRIGHT_CORE_ONLY" != '1' && "$PYTHON_RUNTIME_ONLY" != '1' && "$AGENTLY_CLI_ONLY" != '1' && "$DSH_ONLY" != '1' && "$CHROME_DESKTOP_CLI_ONLY" != '1' ]]; then
+if [[ "$CODEX_CLI_ONLY" == '1' ]]; then
   if [[ -n "$CODEX_CLI_ARCHIVE" && "$CODEX_CLI_ARCHIVE" != /* ]]; then
     CODEX_CLI_ARCHIVE="$ROOT_DIR/$CODEX_CLI_ARCHIVE"
   fi
@@ -826,7 +826,7 @@ if [[ "$SKIP_PUBLISH" -eq 0 ]]; then
   if [[ "$RUST_ONLY" != '1' && "$OFFICECLI_ONLY" != '1' && "$NODE_RUNTIME_ONLY" != '1' && "$ALIPAY_BOT_ONLY" != '1' && "$PLAYWRIGHT_CORE_ONLY" != '1' && "$PYTHON_RUNTIME_ONLY" != '1' && "$AGENTLY_CLI_ONLY" != '1' && "$CODEX_CLI_ONLY" != '1' && "$CHROME_DESKTOP_CLI_ONLY" != '1' ]]; then
     RELEASE_ARGS+=(--dsh-archive "$DSH_ARCHIVE" --dsh-version "$DSH_VERSION")
   fi
-  if [[ "$RUST_ONLY" != '1' && "$OFFICECLI_ONLY" != '1' && "$NODE_RUNTIME_ONLY" != '1' && "$ALIPAY_BOT_ONLY" != '1' && "$PLAYWRIGHT_CORE_ONLY" != '1' && "$PYTHON_RUNTIME_ONLY" != '1' && "$AGENTLY_CLI_ONLY" != '1' && "$DSH_ONLY" != '1' && "$CHROME_DESKTOP_CLI_ONLY" != '1' ]]; then
+  if [[ "$CODEX_CLI_ONLY" == '1' ]]; then
     RELEASE_ARGS+=(--codex-cli-archive "$CODEX_CLI_ARCHIVE" --codex-cli-version "$CODEX_CLI_VERSION")
   fi
   if [[ "$PLATFORM" == 'darwin' && "$RUST_ONLY" != '1' && "$OFFICECLI_ONLY" != '1' && "$NODE_RUNTIME_ONLY" != '1' && "$ALIPAY_BOT_ONLY" != '1' && "$PLAYWRIGHT_CORE_ONLY" != '1' && "$PYTHON_RUNTIME_ONLY" != '1' && "$AGENTLY_CLI_ONLY" != '1' && "$DSH_ONLY" != '1' && "$CODEX_CLI_ONLY" != '1' ]]; then

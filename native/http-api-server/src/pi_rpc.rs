@@ -12,7 +12,6 @@ use getrandom::getrandom;
 use serde_json::Value;
 
 use crate::agent_files::{is_supported_permission_mode, AgentFileError, AgentFilePolicyStore};
-use crate::automation::{issue_worker_capability, revoke_worker_capability_if};
 use crate::payment_capability::PaymentCapabilityStore;
 use crate::payment_workspace::PaymentWorkspace;
 use crate::runtime;
@@ -102,7 +101,6 @@ struct WorkerControl {
     owner_token: u64,
     owner_id: Option<String>,
     file_api_token: String,
-    worker_capability_token: Option<String>,
     working_model_capability_token: Option<String>,
 }
 
@@ -146,7 +144,6 @@ struct StartupOwner {
     token: u64,
     owner_id: Option<String>,
     file_api_token: Option<String>,
-    worker_capability_token: Option<String>,
     working_model_capability_token: Option<String>,
 }
 
@@ -161,7 +158,6 @@ struct StartupCapabilityCleanup<'a> {
     manager: &'a PiWorkerManager,
     session_id: String,
     file_api_token: String,
-    worker_capability_token: Option<String>,
     working_model_capability_token: Option<String>,
     armed: bool,
 }
@@ -178,7 +174,6 @@ impl Drop for StartupCapabilityCleanup<'_> {
             self.manager.cleanup_run_capabilities(
                 &self.session_id,
                 &self.file_api_token,
-                self.worker_capability_token.as_deref(),
                 self.working_model_capability_token.as_deref(),
             );
         }
@@ -344,7 +339,6 @@ impl PiWorkerManager {
                     token,
                     owner_id: owner_id.clone(),
                     file_api_token: None,
-                    worker_capability_token: None,
                     working_model_capability_token: None,
                 },
             );
@@ -407,7 +401,6 @@ impl PiWorkerManager {
         self.cleanup_run_capabilities(
             session_id,
             owner.file_api_token.as_deref().unwrap_or_default(),
-            owner.worker_capability_token.as_deref(),
             owner.working_model_capability_token.as_deref(),
         );
     }
@@ -416,7 +409,6 @@ impl PiWorkerManager {
         self.cleanup_run_capabilities(
             &control.session_id,
             &control.file_api_token,
-            control.worker_capability_token.as_deref(),
             control.working_model_capability_token.as_deref(),
         );
     }
@@ -592,15 +584,11 @@ impl PiWorkerManager {
         &self,
         session_id: &str,
         file_api_token: &str,
-        worker_capability_token: Option<&str>,
         working_model_capability_token: Option<&str>,
     ) {
         if !file_api_token.is_empty() {
             self.file_policies
                 .remove_if_worker_token(session_id, file_api_token);
-        }
-        if let Some(token) = worker_capability_token {
-            revoke_worker_capability_if(session_id, token);
         }
         self.revoke_working_model_capability_if(session_id, working_model_capability_token);
     }
@@ -646,7 +634,7 @@ impl PiWorkerManager {
         if !self.startup_is_current(reservation) {
             return Err("Pi worker startup 已取消".to_string());
         }
-        let (permission_mode, triggered_by, automation_enabled, file_api_token) = {
+        let (permission_mode, file_api_token) = {
             let query = config
                 .get_mut("query")
                 .and_then(Value::as_object_mut)
@@ -657,14 +645,6 @@ impl PiWorkerManager {
                 .filter(|mode| is_supported_permission_mode(mode))
                 .ok_or_else(|| "Pi worker 配置缺少有效 permissionMode".to_string())?
                 .to_string();
-            let triggered_by = query
-                .get("triggeredBy")
-                .and_then(Value::as_str)
-                .filter(|value| matches!(*value, "user" | "automation" | "delegation"))
-                .unwrap_or("user")
-                .to_string();
-            let automation_enabled =
-                query.get("automationEnabled").and_then(Value::as_bool) != Some(false);
             let mut register_file_capability = || {
                 self.with_current_startup(reservation, |owner| {
                     let token = self.file_policies.register_from_query(session_id, query)?;
@@ -674,13 +654,7 @@ impl PiWorkerManager {
                     Ok(token)
                 })
             };
-            let file_api_token = register_file_capability()?;
-            (
-                permission_mode,
-                triggered_by,
-                automation_enabled,
-                file_api_token,
-            )
+            (permission_mode, register_file_capability()?)
         };
         if file_api_token.is_empty() {
             return Err("Pi Worker 未收到 Rust 文件能力令牌".to_string());
@@ -689,7 +663,6 @@ impl PiWorkerManager {
             manager: self,
             session_id: session_id.to_string(),
             file_api_token: file_api_token.clone(),
-            worker_capability_token: None,
             working_model_capability_token: None,
             armed: true,
         };
@@ -770,45 +743,6 @@ impl PiWorkerManager {
         // 编译 Worker 和开发 Bun 不会创建 external_runtime，不能因此回退到系统 Python。
         if let Err(error) = runtime::inject_python_runtime_config(&mut config) {
             return Err(error);
-        }
-        let mut worker_capability_token = None;
-        if automation_enabled {
-            let query = config
-                .get_mut("query")
-                .and_then(Value::as_object_mut)
-                .ok_or_else(|| "Pi worker 配置缺少 query".to_string())?;
-            let automation_capability = self.with_current_startup(reservation, |owner| {
-                let capability = issue_worker_capability(
-                    session_id,
-                    &triggered_by,
-                    query
-                        .get("channelId")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string(),
-                    query
-                        .get("model")
-                        .and_then(Value::as_str)
-                        .map(str::to_string),
-                    query
-                        .get("workspaceId")
-                        .and_then(Value::as_str)
-                        .map(str::to_string),
-                    query
-                        .get("sourceAutomationId")
-                        .and_then(Value::as_str)
-                        .map(str::to_string),
-                );
-                owner.worker_capability_token = Some(capability.token.clone());
-                Ok(capability)
-            })?;
-            worker_capability_token = Some(automation_capability.token.clone());
-            capability_cleanup.worker_capability_token = worker_capability_token.clone();
-            query.insert(
-                "automationControl".to_string(),
-                serde_json::to_value(automation_capability)
-                    .map_err(|_| "定时任务 capability 编码失败".to_string())?,
-            );
         }
         let working_model_capability = self.with_current_startup(reservation, |owner| {
             let capability = self.prepare_working_model_config(session_id, &mut config)?;
@@ -925,7 +859,6 @@ impl PiWorkerManager {
             owner_token: reservation.token,
             owner_id: reservation.owner_id.clone(),
             file_api_token: file_api_token.clone(),
-            worker_capability_token: worker_capability_token.clone(),
             working_model_capability_token: working_model_capability_token.clone(),
         });
 

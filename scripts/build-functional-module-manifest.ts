@@ -164,17 +164,17 @@ if (!rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwr
     ?? join(electronDir, 'resources/dsh', `${platform}-${arch}.tar.gz`)
   modules.push({
     module: 'dsh',
-    version: getOption('--dsh-version') ?? process.env.COPIS_DSH_VERSION ?? version,
+    version: getOption('--dsh-version') ?? process.env.COPIS_DSH_VERSION ?? loadFunctionalModuleVersionLocks().dsh,
     platform,
     arch,
     binaryPath: dshArchive,
     format: 'tar.gz',
     entrypoint: `bin/${platform === 'win32' ? 'dsh.cmd' : 'dsh'}`,
-    required: false,
+    required: true,
   })
 }
 
-if (!rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !dshOnly && !chromeDesktopCliOnly) {
+if (codexCliOnly) {
   const codexCliArchive = getOption('--codex-cli-archive')
     ?? process.env.COPIS_CODEX_CLI_ARCHIVE
     ?? join(electronDir, 'resources/codex-cli', `${platform}-${arch}.tar.gz`)

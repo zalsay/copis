@@ -18,7 +18,6 @@ import {
   navigateWebTab,
   reloadWebTab,
   reorderWebTab,
-  readActiveWebPageConversationContext,
   stopWebTab,
   updateWebTabBounds,
 } from '../lib/web-tab-manager'
@@ -33,14 +32,6 @@ import {
 } from '../lib/web-tab-javascript-prompt-window'
 
 export function registerWebTabsCoreIpcHandlers(): void {
-  ipcMain.handle(WEB_IPC_CHANNELS.READ_CONVERSATION_CONTEXT, async (event, target: NavigateWebTabInput) => {
-    const { getMainWindow } = await import('../index')
-    const main = getMainWindow()
-    if (!main || main.isDestroyed() || main.webContents !== event.sender || event.senderFrame !== event.sender.mainFrame) {
-      throw new Error('只有 Copis 主窗口可以读取当前网页正文')
-    }
-    return readActiveWebPageConversationContext(target)
-  })
   ipcMain.handle(WEB_IPC_CHANNELS.LIST, () => listWebTabs())
   ipcMain.handle(WEB_IPC_CHANNELS.CREATE, (_event, input?: CreateWebTabInput) => createWebTab(input))
   ipcMain.handle(WEB_IPC_CHANNELS.ACTIVATE, (_event, tabId: string | null) => activateWebTab(tabId))

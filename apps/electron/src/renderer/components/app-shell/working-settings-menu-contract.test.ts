@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const panelSource = readFileSync(join(import.meta.dir, 'CopisWorkingSettingsPanel.tsx'), 'utf8')
+const menuStart = panelSource.indexOf('export const WORKING_SETTINGS_MENU')
+const menuSource = panelSource.slice(menuStart, panelSource.indexOf('] as const', menuStart))
 const panelStyles = readFileSync(join(import.meta.dir, 'CopisWorkingSettingsPanel.css'), 'utf8')
 const ledgerSource = readFileSync(join(import.meta.dir, '..', '..', 'lib', 'working-ledger.ts'), 'utf8')
 const globalStyles = readFileSync(join(import.meta.dir, '..', '..', 'styles', 'globals.css'), 'utf8')
@@ -13,14 +15,10 @@ const ipcSource = readFileSync(join(import.meta.dir, '..', '..', '..', 'main', '
 const sidebarSource = readFileSync(join(import.meta.dir, 'CopisWorkingSidebar.tsx'), 'utf8')
 
 describe('Working 设置菜单契约', () => {
-  test('Given Working 设置 When 读取菜单定义 Then 保留旧菜单并包含四个迁移页面，且查看使用教程迁移至主区域侧边栏', () => {
+  test('Given Working 设置 When 读取菜单定义 Then 保留其他入口及顺序，已移除的入口不出现在菜单', () => {
     const requiredSections = [
       ['settings', '账户设置'],
-      ['messages', 'App 连接器'],
       ['orders', '我的订单'],
-      ['voice-input', '语音输入'],
-      ['migration', '数据迁移'],
-      ['storage', '磁盘管理'],
       ['appearance', '外观设置'],
       ['about', '关于/更新'],
       ['feedback', '意见反馈'],
@@ -42,6 +40,13 @@ describe('Working 设置菜单契约', () => {
     expect(panelSource).toContain('checkInWorking')
     expect(panelSource).toContain('getWorkingSettingsSnapshot')
     expect(panelSource).not.toContain("id: 'tutorial'")
+    expect(menuSource).not.toContain("id: 'voice-input'")
+    expect(menuSource).not.toContain("id: 'migration'")
+    expect(menuSource).not.toContain("id: 'storage'")
+    expect(menuSource).not.toContain("id: 'messages'")
+    expect(menuSource).not.toContain("id: 'menu-management'")
+    expect(panelSource).toContain('HIDDEN_WORKING_SETTINGS_SECTIONS[activeSection]')
+    expect(panelSource).toContain("activeSection === 'voice-input' && <VoiceInputSettings />")
     expect(panelSource).toContain('FeedbackSettings')
     expect(panelSource.lastIndexOf("id: 'feedback'")).toBeGreaterThan(panelSource.lastIndexOf("id: 'about'"))
     expect(sidebarSource).toContain('handleOpenTutorial')

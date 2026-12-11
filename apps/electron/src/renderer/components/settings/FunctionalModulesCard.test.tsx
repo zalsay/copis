@@ -61,6 +61,22 @@ async function clickChromeAction(label: string) {
 }
 
 describe('功能模块设置复用现有 Chrome 安装与更新交互', () => {
+  test('Given 后端返回新旧模块状态 When 显示并检查全部组件 Then 内置及旧模式不展示也不检查', async () => {
+    const excluded = ['dsh', 'pi-worker', 'pi-web-extension', 'codex-cli'] as const
+    modules = [chrome, ...excluded.map((name, index) => ({
+      ...chrome, name, displayName: ['创造模式', 'Pi Worker 与 Copis CLI', 'Pi 联网扩展', '专业模式'][index]!, installed: index % 2 === 0,
+    }))]
+    await renderCard()
+    for (const label of ['创造模式', 'Pi Worker 与 Copis CLI', 'Pi 联网扩展', '专业模式']) {
+      expect(document.body.textContent).not.toContain(label)
+    }
+    const checkAll = [...document.querySelectorAll('button')].find(item => item.textContent?.includes('检查全部组件更新'))!
+    await act(async () => { checkAll.click() })
+    const checked = api.checkFunctionalModule.mock.calls.map(([name]) => name)
+    for (const name of excluded) expect(checked).not.toContain(name)
+    expect(checked).toContain('node-runtime')
+  })
+
   test('Given macOS 主进程未返回 Chrome 模块 When 载入列表 Then 不展示缓存残留的 Chrome 卡片', async () => {
     modules = []
     store.set(functionalModuleStatusesAtom, { 'chrome-desktop-cli': chrome })

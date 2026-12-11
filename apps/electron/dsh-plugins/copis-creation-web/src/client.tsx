@@ -1,23 +1,13 @@
-import { DEFAULT_DSH_PINNED_MENU_IDS, DSH_WEB_PAGE_DRAFT_LIMIT, isDshExpandedSidebarWidth } from '@copis/shared/types/dsh'
+import { isDshExpandedSidebarWidth } from '@copis/shared/types/dsh'
 import {
   BookOpen,
   Bot,
-  Brain,
-  CalendarClock,
-  ChevronDown,
-  ChevronUp,
-  LayoutGrid,
-  Puzzle,
-  Search,
   Settings,
-  Timer,
   TrendingUp,
   UsersRound,
-  X,
   type LucideIcon,
 } from 'lucide-react'
 import {
-  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -33,41 +23,9 @@ interface LayoutController {
   toggleSidebar(): void
 }
 
-interface SessionState {
-  id?: string
-  sessionId?: string
-  cwd?: string
-  title?: string
-  blank?: boolean
-}
-
-interface WorkspaceViewState {
-  workspaceId: string
-  path: string
-  title: string
-  sessionIds?: string[]
-}
-
-interface WorkspacesService {
-  getSnapshot(): {
-    items: WorkspaceViewState[]
-  }
-  subscribe(listener: () => void): () => void
-}
-
-interface SessionsService {
-  list: {
-    getSnapshot(): {
-      current?: string
-      items?: SessionState[]
-      byId?: Record<string, SessionState>
-    }
-    subscribe(listener: () => void): () => void
-  }
-}
-
 interface CordisContext extends MediaPreviewContext {
   uiWorkspace: { startSession(): void; openSession(id: string): void }
+  sessions?: { create(): Promise<string> }
   slots: {
     inject(name: string, callback: () => unknown): void
     register(
@@ -81,24 +39,11 @@ interface CordisContext extends MediaPreviewContext {
     ): unknown
   }
   layout?: LayoutController
-  sessions?: SessionsService & {
-    create(): Promise<string>
-    using<T>(id: string, options: { source: 'copisBrowserDraft' }, run: (ref: { binding: unknown }) => T): Promise<T>
-  }
-  conversation?: {
-    input: { requestDraftInitialization(binding: unknown, options: { prompt: string; whenDraftExists: 'keep' }): 'applied' | 'blocked' | 'preserved' }
-  }
-  workspaces?: WorkspacesService
 }
 
 type CreationView =
   | 'conversations'
-  | 'planning'
-  | 'automations'
-  | 'memory'
   | 'knowledge'
-  | 'expert-team'
-  | 'agent-skills'
   | 'fund-stock'
   | 'group-chat'
   | 'settings'
@@ -109,8 +54,6 @@ interface SidebarMenuItem {
   icon: LucideIcon
   view?: Exclude<CreationView, 'conversations' | 'settings'>
   tab?: string
-  action?: 'search'
-  badge?: string
 }
 
 export interface DirectoryEntry {
@@ -131,12 +74,9 @@ declare global {
   interface Window {
     copisBridge?: CompletionBridge & {
       navigate?: (view: string, tab?: string) => void
-      openSearch?: () => void
       openSettings?: () => void
       reportSidebarInfo?: (info: { width: number; wide?: boolean; collapsed?: boolean }) => void
       bindBrowserTool?: (requestId: string, sessionId: string) => Promise<boolean>
-      getPinnedMenuItems?: () => Promise<string[]>
-      setPinnedMenuItems?: (ids: string[]) => Promise<void>
       listDirectory?: (dirPath?: string, cwd?: string) => Promise<DirectoryEntry[]>
       getActiveWorkspacePath?: (cwd?: string) => Promise<string>
       readFile?: (filePath: string, cwd?: string) => Promise<ReadFileResult>
@@ -149,21 +89,10 @@ declare global {
 
 const CREATION_STYLES_ID = 'copis-creation-web-styles'
 
-// DSH 以普通 script 加载插件，使用 Jotai 的 CommonJS 入口以避免引入 import.meta。
-const { atom, useAtom } = require('jotai') as typeof import('jotai')
-const menuExpandedAtom = atom(false)
-const pinnedMenuIdsAtom = atom<readonly string[]>(DEFAULT_DSH_PINNED_MENU_IDS)
-
 const WORKSPACE_GROUP_CHAT: SidebarMenuItem = { id: 'group-chat', label: '群聊协作', icon: UsersRound, view: 'group-chat' }
 
 const SIDEBAR_MENU_ITEMS: SidebarMenuItem[] = [
-  { id: 'search', label: '搜索', icon: Search, action: 'search' },
-  { id: 'schedule', label: '日程表', icon: CalendarClock, view: 'planning', tab: 'schedule' },
-  { id: 'automations', label: '定时任务', icon: Timer, view: 'automations' },
-  { id: 'memory', label: '记忆', icon: Brain, view: 'memory' },
   { id: 'knowledge', label: '知识库', icon: BookOpen, view: 'knowledge' },
-  { id: 'expert-team', label: '专家团队', icon: UsersRound, view: 'expert-team' },
-  { id: 'agent-skills', label: '技能市场', icon: Puzzle, view: 'agent-skills' },
   { id: 'fund-stock', label: '我的投资', icon: TrendingUp, view: 'fund-stock' },
 ]
 
@@ -172,6 +101,11 @@ const CREATION_UI_CSS = `
   [class*="logoRow"],
   [class*="_localBuildBrand"],
   [class*="localBuildBrand"] {
+    display: none !important;
+  }
+
+  /* 仅隐藏 DSH 欢迎标题右侧的预览版徽标。 */
+  .pXSMma_titleGroup > .pXSMma_previewBadge {
     display: none !important;
   }
 
@@ -210,6 +144,7 @@ const CREATION_UI_CSS = `
   .copis-room-action-menu {
     position:fixed; position-anchor:var(--copis-room-anchor); inset:auto; top:anchor(bottom); right:anchor(right);
     position-try-fallbacks:flip-block; margin:5px 0; width:158px; padding:4px; box-sizing:border-box;
+    background: var(--dsw-alias-bg-base, #ffffff);
     color:var(--dsw-alias-label-primary,#242832);
     border:1px solid color-mix(in srgb,currentColor 14%,transparent); border-radius:9px; box-shadow:0 6px 18px #0002;
   }
@@ -219,7 +154,7 @@ const CREATION_UI_CSS = `
   .copis-room-action-menu svg { width:15px; height:15px; }
   .copis-room-sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
   .copis-menu-item > .copis-room-unread-slot { display:flex; flex:0 0 8px; width:8px; height:8px; align-items:center; justify-content:center; }
-  .copis-room-unread-dot { display:block; flex:0 0 7px; width:7px; height:7px; border-radius:50%; background:#ef4444; }
+  .copis-room-unread-dot { display:block; flex:0 0 6px; width:6px; height:6px; border-radius:50%; background:var(--creation-ui-primary, #6c00cc); }
   .copis-workspace-group-entry { position:relative; }
   .copis-workspace-group-entry > .copis-room-unread-dot { position:absolute; top:3px; right:3px; }
   .copis-room-children { margin-block-start:6px; padding-inline-start:16px; min-width:0; }
@@ -242,34 +177,6 @@ const CREATION_UI_CSS = `
     padding: 0 2px;
   }
 
-  .copis-menu-heading,
-  .copis-menu-item {
-    font-size: 14px;
-  }
-
-  .copis-menu-heading {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 8px 8px 3px;
-    color: var(--dsw-alias-label-secondary, #71717a);
-    font-weight: 600;
-  }
-
-  .copis-menu-section > .copis-menu-row,
-  .copis-menu-section > .copis-menu-toggle {
-    margin-inline-start: 16px;
-    width: calc(100% - 16px);
-  }
-
-  .copis-menu-section .copis-menu-toggle {
-    min-height: 26px;
-    color: var(--dsw-alias-label-secondary, #71717a);
-    font-size: 12px;
-  }
-
-  .copis-settings-entry { margin-top: 5px; }
-
   .copis-menu-item {
     appearance: none;
     box-sizing: border-box;
@@ -285,22 +192,28 @@ const CREATION_UI_CSS = `
     color: var(--dsw-alias-label-primary, inherit);
     font-weight: 400;
     line-height: 1.25;
+    font-size: 14px;
     text-align: left;
     cursor: pointer;
     transition: background-color 120ms ease, color 120ms ease;
     user-select: none;
   }
 
-  .copis-menu-row:hover > .copis-menu-item,
-  .copis-menu-row:focus-within > .copis-menu-item,
-  .copis-menu-item:hover:where(:not(.copis-room-toggle)),
+  .copis-menu-item:hover:where(:not(.copis-room-toggle, [data-copis-menu-id], .copis-settings-entry)),
   .copis-menu-item:focus-visible,
   .copis-menu-item[data-active="true"],
-  .copis-rail-menu-item:hover:where(:not(.copis-workspace-group-entry)),
+  .copis-rail-menu-item:hover:where(:not(.copis-workspace-group-entry, [data-copis-menu-id], .copis-settings-entry)),
   .copis-rail-menu-item:focus-visible,
   .copis-rail-menu-item[data-active="true"] {
     background: var(--creation-ui-primary-background, rgba(108, 0, 204, 0.15));
     color: var(--creation-ui-primary, #6c00cc);
+  }
+
+  /* 功能项悬停与 DSH 原生菜单使用同一底色；选中态仍使用创造模式强调色。 */
+  :is(.copis-menu-item, .copis-rail-menu-item)[data-copis-menu-id]:hover:not([data-active="true"]),
+  :is(.copis-menu-item, .copis-rail-menu-item).copis-settings-entry:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary, inherit);
   }
 
   .copis-menu-item[data-active="true"] {
@@ -321,7 +234,6 @@ const CREATION_UI_CSS = `
   }
   .copis-room-row > .copis-menu-item[data-active="true"] { font-weight:500; }
 
-  .copis-menu-heading svg,
   .copis-menu-item svg {
     flex: none;
     width: 15px;
@@ -339,47 +251,6 @@ const CREATION_UI_CSS = `
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .copis-menu-row {
-    position: relative;
-    min-width: 0;
-  }
-
-  .copis-menu-pin-btn {
-    position: absolute;
-    inset-inline-end: 8px;
-    top: 50%;
-    transform: translateY(-50%);
-    height: 20px;
-    padding: 0 7px;
-    border: 1px solid currentColor;
-    border-radius: 9999px;
-    background: transparent;
-    color: var(--creation-ui-primary, #6c00cc);
-    font-size: 11px;
-    line-height: 1;
-    cursor: pointer;
-    white-space: nowrap;
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  .copis-menu-row:is(:hover, :focus-within) > .copis-menu-pin-btn {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .copis-menu-row:is(:hover, :focus-within) > .copis-menu-item {
-    padding-inline-end: 76px !important;
-  }
-
-  .copis-menu-pin-btn:is(:hover, :focus-visible) {
-    background: var(--creation-ui-primary-background, rgba(108, 0, 204, 0.15));
-  }
-
-  .copis-menu-pin-btn:disabled {
-    cursor: default;
   }
 
   .copis-rail-menu-section {
@@ -904,154 +775,6 @@ const CREATION_UI_CSS = `
   }
 
   /* 搜索浮层全局遮罩与弹窗：保持底层 DSH 视图完全可见，绝不触发全黑全白 */
-  .copis-search-modal-backdrop {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 1000;
-    background: rgba(0, 0, 0, 0.45);
-    backdrop-filter: blur(2px);
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding-top: 14vh;
-    animation: copis-search-modal-fade-in 140ms ease-out;
-  }
-
-  @keyframes copis-search-modal-fade-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-
-  .copis-room-action-menu,
-  .copis-search-modal-card {
-    background: var(--dsw-alias-bg-base, #ffffff);
-  }
-
-  .copis-search-modal-card {
-    width: 580px;
-    max-width: calc(100vw - 32px);
-    max-height: 520px;
-    color: var(--dsw-alias-label-primary, #18181b);
-    border: 1px solid var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.1));
-    border-radius: 12px;
-    box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.05);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    font-family: var(--dsw-font-family, system-ui, sans-serif);
-    animation: copis-search-modal-scale-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  @keyframes copis-search-modal-scale-in {
-    from {
-      opacity: 0;
-      transform: scale(0.96) translateY(-8px);
-    }
-    to {
-      opacity: 1;
-      transform: scale(1) translateY(0);
-    }
-  }
-
-  .copis-search-input-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 14px;
-    border-bottom: 0.5px solid var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.08));
-    flex-shrink: 0;
-  }
-
-  .copis-search-main-input {
-    flex: 1;
-    background: transparent;
-    border: none;
-    outline: none;
-    font-size: 14px;
-    color: var(--dsw-alias-label-primary, inherit);
-    line-height: 20px;
-  }
-
-  .copis-search-main-input::placeholder {
-    color: var(--dsw-alias-label-tertiary, #a1a1aa);
-  }
-
-  .copis-search-submit-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 500;
-    background: rgba(255, 255, 255, 0.15);
-    color: #ffffff;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    cursor: pointer;
-    transition: all 120ms ease;
-  }
-
-  .copis-search-submit-btn:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.22);
-    border-color: rgba(255, 255, 255, 0.2);
-  }
-
-  .copis-search-submit-btn:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-
-  .copis-search-results-list {
-    max-height: 380px;
-    overflow-y: auto;
-    padding: 4px 0;
-  }
-
-  .copis-search-item-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 14px;
-    cursor: pointer;
-    border: none;
-    background: transparent;
-    width: 100%;
-    text-align: left;
-    color: inherit;
-    font-family: inherit;
-    transition: background-color 100ms ease;
-  }
-
-  .copis-search-item-row:hover,
-  .copis-search-item-row[data-selected="true"] {
-    background: rgba(255, 255, 255, 0.08) !important;
-  }
-
-  .copis-search-badge-creation {
-    font-size: 10px;
-    padding: 1px 6px;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.08);
-    color: #e4e4e7;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    font-weight: 500;
-    flex-shrink: 0;
-  }
-
-  .copis-search-footer {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 8px 14px;
-    border-top: 0.5px solid var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.06));
-    font-size: 11px;
-    color: var(--dsw-alias-label-tertiary, #a1a1aa);
-    background: var(--dsw-alias-bg-base, inherit);
-    flex-shrink: 0;
-  }
 `
 
 function installCreationStyles(): void {
@@ -1091,15 +814,6 @@ function sendNavigation(view: CreationView, tab?: string): void {
 function requestRoomDirectory(tab: 'refresh' | 'sidebar-sync' | `manage:${string}`) {
   if (window.copisBridge?.navigate) window.copisBridge.navigate('group-chat', tab)
   else window.postMessage({ type: 'COPIS_NAVIGATE', view: 'group-chat', tab }, '*')
-}
-
-function sendSearchRequest(): void {
-  window.dispatchEvent(new CustomEvent('COPIS_OPEN_SEARCH_MODAL'))
-  if (window.copisBridge?.openSearch) {
-    window.copisBridge.openSearch()
-    return
-  }
-  window.postMessage({ type: 'COPIS_OPEN_SEARCH' }, '*')
 }
 
 function getFileIconColor(name: string): string {
@@ -1206,16 +920,12 @@ export function CreationSidebarNavigation(props: {
   ctx?: CordisContext
 }): ReactElement {
   const [activeView, setActiveView] = useState<CreationView>('conversations')
-  const [expanded, setExpanded] = useAtom(menuExpandedAtom)
-  const [pinnedMenuIds, setPinnedMenuIds] = useAtom(pinnedMenuIdsAtom)
-  const [pinsReady, setPinsReady] = useState(false)
-  const [savingPins, setSavingPins] = useState(false)
   const rootRef = useRef<HTMLSpanElement>(null)
   const [menuHost, setMenuHost] = useState<ReturnType<typeof attachSidebarMenu>>(null)
   const isSubviewActive = activeView !== 'conversations'
   const effectiveCtx = props.ctx ?? cachedCordisContext
 
-  // 在子视图激活（记忆/知识库/日程表等）时，强制判定 wide 展开态，绝不渲染窄 rail
+  // 在子视图激活（知识库、我的投资等）时，强制判定 wide 展开态，绝不渲染窄 rail
   const wide =
     isSubviewActive ||
     Boolean(props.wide) ||
@@ -1317,24 +1027,6 @@ export function CreationSidebarNavigation(props: {
   }, [isSubviewActive])
 
   useEffect(() => {
-    const handlePopState = () => {
-      const path = window.location.pathname.toLowerCase()
-      if (path.includes('planning')) setActiveView('planning')
-      else if (path.includes('automations')) setActiveView('automations')
-      else if (path.includes('memory')) setActiveView('memory')
-      else if (path.includes('knowledge')) setActiveView('knowledge')
-      else if (path.includes('expert-team')) setActiveView('expert-team')
-      else if (path.includes('agent-skills')) setActiveView('agent-skills')
-      else if (path.includes('fund-stock')) setActiveView('fund-stock')
-      else setActiveView('conversations')
-    }
-
-    handlePopState()
-    window.addEventListener('popstate', handlePopState)
-    return () => window.removeEventListener('popstate', handlePopState)
-  }, [])
-
-  useEffect(() => {
     const handleActiveViewMessage = (event: MessageEvent) => {
       if (event.data && typeof event.data === 'object') {
         const d = event.data as { type?: string; view?: string; subview?: string | null }
@@ -1366,23 +1058,7 @@ export function CreationSidebarNavigation(props: {
     return () => window.removeEventListener('message', handleActiveViewMessage)
   }, [])
 
-  useEffect(() => {
-    const bridge = window.copisBridge
-    if (!bridge?.getPinnedMenuItems) return
-    let active = true
-    void bridge.getPinnedMenuItems().then((ids) => {
-      if (!active) return
-      setPinnedMenuIds(Array.isArray(ids) ? ids : DEFAULT_DSH_PINNED_MENU_IDS)
-      setPinsReady(true)
-    }).catch((err) => console.warn('[Copis 功能] 读取固定菜单失败:', err))
-    return () => { active = false }
-  }, [setPinnedMenuIds])
-
   const selectItem = (item: SidebarMenuItem) => {
-    if (item.action === 'search') {
-      sendSearchRequest()
-      return
-    }
     if (!item.view) return
     setActiveView(item.view)
     document.body?.classList.add('copis-subview-active')
@@ -1390,67 +1066,21 @@ export function CreationSidebarNavigation(props: {
     sendNavigation(item.view, item.tab)
   }
 
-  const togglePin = async (menuId: string) => {
-    const bridge = window.copisBridge
-    if (!pinsReady || savingPins || !bridge?.setPinnedMenuItems) return
-    const next = SIDEBAR_MENU_ITEMS.filter(({ id }) => id === menuId
-      ? !pinnedMenuIds.includes(id)
-      : pinnedMenuIds.includes(id)).map(({ id }) => id)
-    setSavingPins(true)
-    setPinnedMenuIds(next)
-    try {
-      await bridge.setPinnedMenuItems(next)
-    } catch (err) {
-      setPinnedMenuIds(pinnedMenuIds)
-      console.warn('[Copis 功能] 保存固定菜单失败:', err)
-    } finally {
-      setSavingPins(false)
-    }
-  }
-
-  const pinned = SIDEBAR_MENU_ITEMS.filter(({ id }) => pinnedMenuIds.includes(id))
-  const unpinned = SIDEBAR_MENU_ITEMS.filter(({ id }) => !pinnedMenuIds.includes(id))
   const itemClass = wide ? 'copis-menu-item' : 'copis-rail-menu-item'
-  const ToggleIcon = expanded ? ChevronUp : ChevronDown
-  const toggleLabel = expanded ? '收起' : '展开显示'
 
-  const renderMenuItem = (item: SidebarMenuItem, isPinned: boolean) => {
+  const renderMenuItem = (item: SidebarMenuItem) => {
     const Icon = item.icon
-    const action = isPinned ? '取消固定' : '固定显示'
-    const button = (
-      <button key={item.id} type="button" className={itemClass} data-copis-menu-id={item.id}
-        data-active={item.view === activeView ? 'true' : 'false'} aria-label={item.label} title={wide ? undefined : item.label}
-        onClick={() => selectItem(item)}>
-        <Icon size={wide ? 16 : 18} strokeWidth={1.8} aria-hidden="true" />
-        {wide && <span>{item.label}</span>}
-        {wide && item.badge && <span className={`copis-menu-badge ${item.badge === 'BETA' ? 'copis-menu-badge-beta' : 'copis-menu-badge-flexible'}`}>{item.badge}</span>}
-      </button>
-    )
-    return wide ? (
-      <div key={item.id} className="copis-menu-row">
-        {button}
-        <button type="button" className="copis-menu-pin-btn" aria-label={`${action}${item.label}`} title={action}
-          disabled={!pinsReady || savingPins} onClick={() => void togglePin(item.id)}>{action}</button>
-      </div>
-    ) : button
+    return <button key={item.id} type="button" className={itemClass} data-copis-menu-id={item.id}
+      data-active={item.view === activeView ? 'true' : 'false'} aria-label={item.label} title={wide ? undefined : item.label}
+      onClick={() => selectItem(item)}>
+      <Icon size={wide ? 16 : 18} strokeWidth={1.8} aria-hidden="true" />
+      {wide && <span>{item.label}</span>}
+    </button>
   }
 
   const menu = (
-    <div className={wide ? 'copis-menu-section' : 'copis-rail-menu-section'} data-copis-placement="before-workspaces" role="group" aria-label="Copis功能">
-      {wide && (
-        <div className="copis-menu-heading">
-          <LayoutGrid size={16} strokeWidth={1.8} aria-hidden="true" />
-          <span>Copis功能</span>
-        </div>
-      )}
-      {pinned.map((item) => renderMenuItem(item, true))}
-      {unpinned.length > 0 && (
-        <button type="button" className={`${itemClass} copis-menu-toggle`} aria-expanded={expanded} aria-label={toggleLabel}
-          title={wide ? undefined : toggleLabel} onClick={() => setExpanded(!expanded)}>
-          <ToggleIcon size={14} />{wide && <span>{toggleLabel}</span>}
-        </button>
-      )}
-      {expanded && unpinned.map((item) => renderMenuItem(item, false))}
+    <div className={wide ? 'copis-menu-section' : 'copis-rail-menu-section'} data-copis-placement="before-workspaces" role="group" aria-label="Copis">
+      {SIDEBAR_MENU_ITEMS.map(renderMenuItem)}
       <button type="button" className={`${itemClass} copis-settings-entry`} aria-label="Copis 设置" title={wide ? undefined : 'Copis 设置'}
         onClick={() => sendNavigation('settings')}>
         <Settings size={wide ? 16 : 18} strokeWidth={1.8} />{wide && <span>Copis 设置</span>}
@@ -1472,347 +1102,65 @@ export function CreationSidebarNavigation(props: {
     {menuHost ? createPortal(workspaceEntries, menuHost.after) : workspaceEntries}</>
 }
 
-interface CopisSearchItem {
-  id: string
-  title: string
-  updatedAt?: number
-}
-
-function HighlightSearchText({ text, query }: { text: string; query: string }): ReactElement {
-  if (!query || !query.trim()) return <>{text}</>
-  const trimmed = query.trim()
-  const lowerText = text.toLowerCase()
-  const lowerQuery = trimmed.toLowerCase()
-  const parts: ReactElement[] = []
-  let lastIndex = 0
-  let idx = lowerText.indexOf(lowerQuery)
-  while (idx !== -1) {
-    if (idx > lastIndex) {
-      parts.push(<span key={`t-${lastIndex}`}>{text.slice(lastIndex, idx)}</span>)
-    }
-    parts.push(
-      <mark
-        key={`m-${idx}`}
-        style={{
-          background: 'rgba(255, 255, 255, 0.18)',
-          color: '#ffffff',
-          borderRadius: 2,
-          padding: '0 2px',
-          fontWeight: 600,
-        }}
-      >
-        {text.slice(idx, idx + trimmed.length)}
-      </mark>
-    )
-    lastIndex = idx + trimmed.length
-    idx = lowerText.indexOf(lowerQuery, lastIndex)
-  }
-  if (lastIndex < text.length) {
-    parts.push(<span key={`end-${lastIndex}`}>{text.slice(lastIndex)}</span>)
-  }
-  return <>{parts}</>
-}
-
-/** 创造模式内建全局搜索浮层：保持底层 DSH 视图完全可见，绝不触发全黑全白 */
-export function CopisSearchModal(props: {
-  open: boolean
-  onClose: () => void
-  ctx: CordisContext
-}): ReactElement | null {
-  const [query, setQuery] = useState('')
-  const [committedQuery, setCommittedQuery] = useState('')
-  const [hasSearched, setHasSearched] = useState(false)
-  const [titleResults, setTitleResults] = useState<CopisSearchItem[]>([])
-  const [selectedIndex, setSelectedIndex] = useState(0)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const isComposingRef = useRef(false)
-
-  // 聚焦输入框
+/** 宿主新建会话握手，不接管 DSH 自带搜索。 */
+export function CopisShellOverlayManager({ ctx }: { ctx: CordisContext }): null {
   useEffect(() => {
-    if (props.open) {
-      setTimeout(() => {
-        inputRef.current?.focus()
-      }, 50)
-    } else {
-      setQuery('')
-      setCommittedQuery('')
-      setTitleResults([])
-      setHasSearched(false)
-      setSelectedIndex(0)
-    }
-  }, [props.open])
-
-  // 执行搜索
-  const runSearch = useCallback(() => {
-    const q = query.trim()
-    if (!q) {
-      setTitleResults([])
-      setHasSearched(false)
-      setCommittedQuery('')
-      return
-    }
-
-    setCommittedQuery(q)
-    setHasSearched(true)
-    setSelectedIndex(0)
-
-    const qLower = q.toLowerCase()
-    const titles: CopisSearchItem[] = []
-
-    // 仅检索可在 DSH 中打开的会话标题。
-    try {
-      const listSnapshot = props.ctx.sessions?.list?.getSnapshot()
-      if (listSnapshot?.byId) {
-        for (const [id, s] of Object.entries(listSnapshot.byId as Record<string, any>)) {
-          const t = s?.title || '新会话'
-          if (t.toLowerCase().includes(qLower)) {
-            titles.push({
-              id,
-              title: t,
-              updatedAt: s?.updatedAt || s?.createdAt || 0,
-            })
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('[CopisSearchModal] 读取 DSH 会话失败:', err)
-    }
-
-    titles.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
-    setTitleResults(titles)
-  }, [query, props.ctx.sessions])
-
-  const navigateToResult = useCallback((item: CopisSearchItem) => {
-    props.onClose()
-    props.ctx.uiWorkspace.openSession(item.id)
-  }, [props.ctx.uiWorkspace, props.onClose])
-
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      props.onClose()
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      setSelectedIndex((prev) => (titleResults.length > 0 ? (prev + 1) % titleResults.length : 0))
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      setSelectedIndex((prev) => (titleResults.length > 0 ? (prev - 1 + titleResults.length) % titleResults.length : 0))
-    } else if (e.key === 'Enter') {
-      e.preventDefault()
-      if (isComposingRef.current) return
-      if (query.trim() !== committedQuery || !hasSearched) {
-        runSearch()
-      } else if (titleResults[selectedIndex]) {
-        navigateToResult(titleResults[selectedIndex])
-      }
-    }
-  }, [titleResults, committedQuery, hasSearched, navigateToResult, props, query, runSearch, selectedIndex])
-
-  if (!props.open) return null
-
-  const isQueryDirty = query.trim() !== committedQuery
-
-  return (
-    <div
-      className="copis-search-modal-backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          props.onClose()
-        }
-      }}
-    >
-      <div className="copis-search-modal-card" onKeyDown={handleKeyDown}>
-        {/* 顶部搜索输入框 */}
-        <div className="copis-search-input-row">
-          <Search size={16} style={{ color: 'var(--dsw-alias-label-tertiary, #a1a1aa)', flexShrink: 0 }} />
-          <input
-            ref={inputRef}
-            type="text"
-            className="copis-search-main-input"
-            value={query}
-            placeholder="输入关键词，按 Enter 或点击搜索"
-            onChange={(e) => setQuery(e.target.value)}
-            onCompositionStart={() => {
-              isComposingRef.current = true
-            }}
-            onCompositionEnd={() => {
-              isComposingRef.current = false
-            }}
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('')
-                setCommittedQuery('')
-                setTitleResults([])
-                setHasSearched(false)
-                setSelectedIndex(0)
-                inputRef.current?.focus()
-              }}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                color: 'var(--dsw-alias-label-tertiary, #a1a1aa)',
-                padding: '2px',
-                display: 'inline-flex',
-                alignItems: 'center',
-              }}
-              title="清空"
-            >
-              <X size={14} />
-            </button>
-          )}
-          <button
-            type="button"
-            className="copis-search-submit-btn"
-            disabled={!query.trim()}
-            onClick={() => runSearch()}
-          >
-            <Search size={13} />
-            <span>搜索</span>
-          </button>
-        </div>
-
-        {/* 搜索结果区域 */}
-        <div className="copis-search-results-list">
-          {!hasSearched && (
-            <div style={{ padding: '36px 16px', textAlign: 'center', fontSize: '13px', color: 'var(--dsw-alias-label-tertiary, #a1a1aa)' }}>
-              输入关键词后按 Enter 或点击搜索开始查找
-            </div>
-          )}
-
-          {hasSearched && titleResults.length === 0 && (
-            <div style={{ padding: '36px 16px', textAlign: 'center', fontSize: '13px', color: 'var(--dsw-alias-label-tertiary, #a1a1aa)' }}>
-              未找到与 "{committedQuery}" 匹配的会话标题
-            </div>
-          )}
-
-          {titleResults.length > 0 && (
-            <div>
-              <div style={{ padding: '6px 14px 2px', fontSize: '11px', fontWeight: 600, color: 'var(--dsw-alias-label-tertiary, #a1a1aa)', textTransform: 'uppercase' }}>
-                会话匹配 ({titleResults.length})
-              </div>
-              {titleResults.map((item, idx) => (
-                <button
-                  key={`title-${item.id}-${idx}`}
-                  type="button"
-                  className="copis-search-item-row"
-                  data-selected={selectedIndex === idx ? 'true' : 'false'}
-                  onClick={() => navigateToResult(item)}
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                >
-                  <span className="copis-search-badge-creation">创造</span>
-                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '13px', fontWeight: 500 }}>
-                    <HighlightSearchText text={item.title} query={committedQuery} />
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-
-        </div>
-
-        {/* 底部快捷键提示 */}
-        <div className="copis-search-footer">
-          <span>↵ {isQueryDirty || !hasSearched ? '搜索' : '打开'}</span>
-          <span>↑↓ 选择</span>
-          <span>Esc 关闭</span>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/** 全局根层仅托管搜索；详情侧栏交由 DSH 官方组件管理。 */
-export function CopisShellOverlayManager(props: { ctx: CordisContext }): ReactElement | null {
-  const [searchOpen, setSearchOpen] = useState(false)
-  const { ctx } = props
-
-  // 监听搜索浮层唤起事件与 Cmd+K / Ctrl+K 快捷键
-  useEffect(() => {
-    const handleOpenSearch = () => setSearchOpen(true)
     const key = 'copis.dsh.lastNewSessionRequest'
-    let draftInFlight: string | undefined
+    let browserInFlight: string | undefined
+    let deferred: MessageEvent | undefined
     let disposed = false
     const report = (id: string, accepted: boolean) => {
       if (!disposed) window.copisBridge?.navigate?.('conversations', `dsh-session-${accepted ? 'accepted' : 'failed'}:${id}`)
     }
-    const openDraft = async (id: string, draft: string, bindBrowserTool: boolean) => {
+    const openBrowserSession = async (id: string) => {
       try {
-        const { sessions, conversation } = ctx
-        if (!sessions || !conversation) throw new Error('DSH 会话或输入服务未就绪')
+        const { sessions } = ctx
+        if (!sessions) throw new Error('DSH 会话服务未就绪')
         const sessionId = await sessions.create()
         if (disposed) return
-        await sessions.using(sessionId, { source: 'copisBrowserDraft' }, ({ binding }) => {
-          if (disposed) return
-          const result = conversation.input.requestDraftInitialization(binding, { prompt: draft, whenDraftExists: 'keep' })
-          if (result !== 'applied') throw new Error('DSH 无法初始化网页草稿')
-          ctx.uiWorkspace.openSession(sessionId)
-          window.sessionStorage.setItem(key, id)
-        })
-        if (bindBrowserTool && !disposed) {
-          await window.copisBridge?.bindBrowserTool?.(id, sessionId).catch(() => false)
-        }
+        if (await window.copisBridge?.bindBrowserTool?.(id, sessionId) !== true) return report(id, false)
+        if (disposed) return
+        ctx.uiWorkspace.openSession(sessionId)
+        window.sessionStorage.setItem(key, id)
         report(id, true)
       } catch {
         report(id, false)
       } finally {
-        draftInFlight = undefined
+        browserInFlight = undefined
+        const next = deferred
+        deferred = undefined
+        if (next && !disposed) handleMessage(next)
       }
     }
-    const handleNewSession = (event: MessageEvent) => {
+    const handleMessage = (event: MessageEvent) => {
       if (event.source && event.source !== window) return
       if (event.data?.type !== 'COPIS_DSH_NEW_SESSION') return
-      const { requestId: id, draft } = event.data
+      const { requestId: id, bindBrowserTool } = event.data
       if (typeof id !== 'string' || !id || id.length > 128) return
       // 宿主串行派发；重载后仍可确认最近一次成功接收的请求。
       if (window.sessionStorage.getItem(key) === id) return report(id, true)
-      if (draftInFlight) return
-      if (draft !== undefined) {
-        if (typeof draft !== 'string' || !draft.trim() || draft.length > DSH_WEB_PAGE_DRAFT_LIMIT) return report(id, false)
-        draftInFlight = id
-        void openDraft(id, draft, event.data.bindBrowserTool === true)
+      if (browserInFlight) {
+        if (browserInFlight !== id) deferred = event
         return
       }
-      setSearchOpen(false)
+      if (typeof bindBrowserTool === 'boolean') {
+        if (!bindBrowserTool) return report(id, false)
+        browserInFlight = id
+        void openBrowserSession(id)
+        return
+      }
       ctx.uiWorkspace.startSession()
       window.sessionStorage.setItem(key, id)
       report(id, true)
     }
-    const handleMessage = (event: MessageEvent) => {
-      if (event.source && event.source !== window) return
-      const type = event.data?.type
-      if (type === 'COPIS_DSH_NEW_SESSION') handleNewSession(event)
-      else if (type === 'COPIS_OPEN_SEARCH_MODAL' || type === 'COPIS_OPEN_SEARCH') setSearchOpen(true)
-    }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        setSearchOpen(true)
-      }
-    }
-
-    window.addEventListener('COPIS_OPEN_SEARCH_MODAL', handleOpenSearch)
     window.addEventListener('message', handleMessage)
-    window.addEventListener('keydown', handleKeyDown)
     window.copisBridge?.navigate?.('conversations', 'dsh-client-ready')
-
-    return () => {
-      disposed = true
-      window.removeEventListener('COPIS_OPEN_SEARCH_MODAL', handleOpenSearch)
-      window.removeEventListener('message', handleMessage)
-      window.removeEventListener('keydown', handleKeyDown)
-    }
+    return () => { disposed = true; window.removeEventListener('message', handleMessage) }
   }, [ctx])
-
-  return searchOpen ? (
-    <CopisSearchModal open onClose={() => setSearchOpen(false)} ctx={props.ctx} />
-  ) : null
+  return null
 }
 
-export const inject = ['slots', 'layout', 'sessions', 'workspaces', 'documentPreviews', 'remote.session', 'sidebarRight', 'uiWorkspace', 'conversation']
+export const inject = ['slots', 'layout', 'sessions', 'workspaces', 'documentPreviews', 'remote.session', 'sidebarRight', 'uiWorkspace']
 
 export function apply(ctx: CordisContext): void {
   cachedCordisContext = ctx
@@ -1827,7 +1175,7 @@ export function apply(ctx: CordisContext): void {
     ),
   )
 
-  // 2. 全局搜索浮层，保留官方详情区及其右上角控制按钮。
+  // 2. 响应宿主的新建会话命令。
   ctx.slots.inject('shell.overlay', () =>
     ctx.slots.register(
       {

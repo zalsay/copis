@@ -144,16 +144,12 @@ async function main(): Promise<void> {
       : getOption('--agently-cli-archive')
         ?? process.env.COPIS_AGENTLY_CLI_ARCHIVE?.trim()
         ?? join(electronDir, 'resources/agently-cli', `${platform}-${arch}.tar.gz`)
-    const dshArchive = rustOnly || officeCliOnly || nodeRuntimeOnly || alipayBotOnly || playwrightCoreOnly || pythonRuntimeOnly || agentlyCliOnly || codexCliOnly || chromeDesktopCliOnly
-      ? undefined
-      : getOption('--dsh-archive')
-        ?? process.env.COPIS_DSH_ARCHIVE?.trim()
-        ?? join(electronDir, 'resources/dsh', `${platform}-${arch}.tar.gz`)
-    const codexCliArchive = rustOnly || officeCliOnly || nodeRuntimeOnly || alipayBotOnly || playwrightCoreOnly || pythonRuntimeOnly || agentlyCliOnly || dshOnly || chromeDesktopCliOnly
-      ? undefined
-      : getOption('--codex-cli-archive')
-        ?? process.env.COPIS_CODEX_CLI_ARCHIVE?.trim()
-        ?? join(electronDir, 'resources/codex-cli', `${platform}-${arch}.tar.gz`)
+    const dshArchive = !rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !codexCliOnly && !chromeDesktopCliOnly
+      ? getOption('--dsh-archive') ?? process.env.COPIS_DSH_ARCHIVE?.trim() ?? join(electronDir, 'resources/dsh', `${platform}-${arch}.tar.gz`)
+      : undefined
+    const codexCliArchive = codexCliOnly
+      ? getOption('--codex-cli-archive') ?? process.env.COPIS_CODEX_CLI_ARCHIVE?.trim() ?? join(electronDir, 'resources/codex-cli', `${platform}-${arch}.tar.gz`)
+      : undefined
     const modules = desktopExtras ? desktopModuleInputs(platform, arch, version) : applyFunctionalModuleVersionLocks(buildFunctionalModuleBinaryInputs({
       rustOnly,
       officeCliOnly,
@@ -190,7 +186,7 @@ async function main(): Promise<void> {
       dshArchive,
       dshVersion: getOption('--dsh-version')
         ?? process.env.COPIS_DSH_VERSION?.trim()
-        ?? version,
+        ?? versionLocks.dsh,
       chromeDesktopCliArchive: getChromeCliOption('archive')
         ?? process.env.COPIS_CHROME_DESKTOP_CLI_ARCHIVE?.trim()
         ?? join(electronDir, 'resources/chrome-desktop-cli', `${platform}-${arch}.tar.gz`),
@@ -831,7 +827,7 @@ export function buildFunctionalModuleBinaryInputs(
     })
   }
   if (!input.rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !codexCliOnly && !chromeDesktopCliOnly) {
-    if (!input.dshArchive) throw new Error('正常发布或 dsh-only 发布需要提供 dsh 归档')
+    if (!input.dshArchive) throw new Error('默认发布或 dsh-only 发布需要提供 dsh 归档')
     modules.push({
       module: 'dsh',
       version: input.dshVersion ?? input.rustVersion,
@@ -840,25 +836,21 @@ export function buildFunctionalModuleBinaryInputs(
       binaryPath: input.dshArchive,
       format: 'tar.gz',
       entrypoint: `bin/${input.platform === 'win32' ? 'dsh.cmd' : 'dsh'}`,
-      required: false,
+      required: true,
     })
   }
-  if (!input.rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !dshOnly && !chromeDesktopCliOnly) {
-    if (codexCliOnly && !input.codexCliArchive) {
-      throw new Error('专业模式 (codex-cli)-only 发布需要提供 codex-cli 归档')
-    }
-    if (input.codexCliArchive) {
-      modules.push({
-        module: 'codex-cli',
-        version: input.codexCliVersion ?? input.rustVersion,
-        platform: input.platform,
-        arch: input.arch,
-        binaryPath: input.codexCliArchive,
-        format: 'tar.gz',
-        entrypoint: `bin/${input.platform === 'win32' ? 'codex.exe' : 'codex'}`,
-        required: false,
-      })
-    }
+  if (codexCliOnly) {
+    if (!input.codexCliArchive) throw new Error('专业模式 (codex-cli)-only 发布需要提供 codex-cli 归档')
+    modules.push({
+      module: 'codex-cli',
+      version: input.codexCliVersion ?? input.rustVersion,
+      platform: input.platform,
+      arch: input.arch,
+      binaryPath: input.codexCliArchive,
+      format: 'tar.gz',
+      entrypoint: `bin/${input.platform === 'win32' ? 'codex.exe' : 'codex'}`,
+      required: false,
+    })
   }
   if (input.platform === 'darwin' && !input.rustOnly && !officeCliOnly && !nodeRuntimeOnly && !alipayBotOnly && !playwrightCoreOnly && !pythonRuntimeOnly && !agentlyCliOnly && !dshOnly && !codexCliOnly) {
     if (!input.chromeDesktopCliArchive) throw new Error('macOS 全量或 Chrome-only 发布需要提供 chrome-desktop-cli 归档')

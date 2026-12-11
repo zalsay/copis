@@ -1,0 +1,18 @@
+import { expect, test } from 'bun:test'
+
+const electronEntry = Bun.file(new URL('../index.ts', import.meta.url))
+
+test('DSH 启动不连接旧 IM，也不注册唤醒重连；手动连接仍可在退出时清理', async () => {
+  const source = await electronEntry.text()
+  expect(source).not.toContain('startAllBridges')
+  expect(source).not.toContain('startBridgeSelfHealing')
+  expect(source).toContain('stopAllBridges()')
+})
+
+test('默认 Rust 构建不启动旧桌面支付轮询器', async () => {
+  const rust = new URL('../../../../../native/http-api-server/', import.meta.url)
+  const entry = await Bun.file(new URL('src/main.rs', rust)).text()
+  const manifest = Bun.TOML.parse(await Bun.file(new URL('Cargo.toml', rust)).text()) as { features?: { default?: string[] } }
+  expect(manifest.features?.default ?? []).not.toContain('legacy-desktop-payment-poller')
+  expect(entry).toMatch(/if cfg!\(feature = "legacy-desktop-payment-poller"\) \{\s*start_desktop_payment_poller\(/)
+})

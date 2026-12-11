@@ -10,7 +10,7 @@ const teamTabSource = readFileSync(join(import.meta.dir, 'inspector/TeamInspecto
 const inspectorPanelSource = readFileSync(join(import.meta.dir, 'inspector/CopisInspectorPanel.tsx'), 'utf8')
 
 test('Given macOS 创造模式侧栏 When 检查内置插件菜单 Then 功能入口文案和顺序与参考界面一致', () => {
-  const labels = ['搜索', '日程表', '定时任务', '记忆', '知识库', '专家团队', '技能市场', '我的投资']
+  const labels = ['知识库', '我的投资']
   let previousIndex = -1
 
   for (const label of labels) {
@@ -40,8 +40,8 @@ test('Given 创造模式左侧菜单栏 When 检查样式与 DOM 契约 Then 包
   expect(preloadSource).toContain('legacySections.forEach((el) => el.remove())')
 })
 
-test('Given 用户位于创造模式 When 操作显式 Copis 搜索和设置入口 Then 保留既有应用桥', () => {
-  expect(source).toContain('window.copisBridge.openSearch()')
+test('Given 用户位于创造模式 When 操作 Copis 设置 Then 保留设置应用桥但不再接管搜索', () => {
+  expect(source).not.toContain('window.copisBridge.openSearch()')
   expect(source).toContain('window.copisBridge.openSettings()')
   expect(source).toContain('event.stopImmediatePropagation()')
 })
@@ -58,14 +58,11 @@ test('Given 创造模式左栏 When 插件加载 Then 不提供返回旧模式�
   expect(preloadSource).toContain('[class*="_localBuildBrand"]')
 })
 
-test('Given Copis 功能 When 悬停或键盘聚焦 Then 右侧显示固定操作并使用创造模式主题', () => {
-  expect(source).toContain('.copis-menu-row:is(:hover, :focus-within) > .copis-menu-pin-btn')
-  expect(source).toContain('.copis-menu-row:hover > .copis-menu-item')
+test('Copis 功能使用创造模式主题，不再显示固定操作', () => {
   expect(source).toContain('background: var(--creation-ui-primary-background,')
-  expect(source).toContain('color: var(--creation-ui-primary,')
-  expect(source).toContain('inset-inline-end: 8px;')
-  expect(source).toContain("const action = isPinned ? '取消固定' : '固定显示'")
-  expect(source).not.toContain('.copis-dsh-menu-hide-btn')
+  expect(source).toContain('color: var(--dsw-alias-label-primary, inherit);')
+  expect(source).not.toContain('copis-menu-pin-btn')
+  expect(source).not.toContain('copis-menu-toggle')
 })
 
 test('Given DSH 官方右侧详情区 When Copis 插件加载 Then 不再注册自定义侧栏按钮或干预官方详情区', () => {
@@ -104,10 +101,10 @@ test('Given 未挂载的旧文件面板 When 检查保留源码 Then 异步浏�
   expect(filesTabSource).toContain('previewState.isImage')
 })
 
-test('Given 创造模式全局根层 When 插件加载 Then 只管理搜索且不保留自定义抽屉布局或尺寸存储', () => {
+test('Given 创造模式全局根层 When 插件加载 Then 只负责会话握手，不保留自定义搜索或抽屉', () => {
   expect(source).toContain("ctx.slots.inject('shell.overlay'")
   expect(source).toContain('CopisShellOverlayManager')
-  expect(source).toContain('COPIS_OPEN_SEARCH_MODAL')
+  expect(source).not.toContain('COPIS_OPEN_SEARCH_MODAL')
   for (const removed of ['copis-hero-utilities-overlay', 'copis-details-drawer', '--copis-inspector-width', 'handleResizeStart', 'copis_creation_inspector_width']) {
     expect(source).not.toContain(removed)
   }
@@ -120,7 +117,7 @@ test('Given 创造模式激活子功能视图 When 渲染左侧导航与计算�
   expect(source).toContain('Boolean(props.wide)')
 
   // 2. 具备自动检测折叠并调用 ctx.layout.toggleSidebar() 的联动机制
-  expect(source).toContain('effectiveCtx?.layout?.toggleSidebar')
+  expect(source).toContain('layout.toggleSidebar()')
   expect(source).toContain('data-sidebar-collapsed')
   expect(source).toContain('hHd-Xa_collapsed')
 
@@ -175,37 +172,13 @@ test('Given 创造模式与 Agent 模式视觉对齐契约 When 检查菜单栏�
 })
 
 test('群聊菜单和建群、入群弹窗使用搜索弹框面板底色', () => {
-  expect(source).toMatch(/\.copis-room-action-menu,\s*\.copis-search-modal-card\s*\{\s*background: var\(--dsw-alias-bg-base, #ffffff\);/)
+  expect(source).toMatch(/\.copis-room-action-menu\s*\{[^}]*background: var\(--dsw-alias-bg-base, #ffffff\);/)
   expect(source).not.toContain('--dsw-specific-popover-fill')
   const dialog = readFileSync(join(import.meta.dir, '../../../src/renderer/components/dsh-group-chat/RoomDialog.tsx'), 'utf8')
   expect(dialog).toContain('bg-[var(--copis-search-panel-bg)]')
   const css = readFileSync(join(import.meta.dir, '../../../src/renderer/styles/globals.css'), 'utf8')
   expect(css).toMatch(/:root\s*\{\s*--copis-search-panel-bg: var\(--dsw-alias-bg-base, #ffffff\)/)
   expect(css).toMatch(/\.dark\s*\{\s*--copis-search-panel-bg: var\(--dsw-alias-bg-base, #151517\)/)
-})
-
-test('Given 创造模式内建搜索浮层 When 检查组件与样式契约 Then 具备独立浮层与半透明遮罩避免背景白屏', () => {
-  // 1. 包含 CopisSearchModal 并在 shell.overlay 中注册
-  expect(source).toContain('CopisSearchModal')
-  expect(source).toContain('COPIS_OPEN_SEARCH_MODAL')
-
-  // 2. 具备半透明遮罩与弹窗居中规范，确保底层 DSH 界面可见
-  expect(source).toContain('.copis-search-modal-backdrop')
-  expect(source).toContain('.copis-search-modal-card')
-  expect(source).toContain('background: rgba(0, 0, 0, 0.45);')
-  expect(source).toContain('backdrop-filter: blur(2px);')
-
-  // 3. 支持关键词输入、DSH 会话标题匹配与高亮，不读取旧 Agent 历史
-  expect(source).toContain('HighlightSearchText')
-  expect(source).not.toContain('getAgentSessions')
-  expect(source).not.toContain('searchAgentSessionMessages')
-  expect(source).toContain('navigateToResult')
-
-  // 4. 支持快捷键（Enter 搜索/打开，Esc 关闭，Arrow 导航，Cmd/Ctrl+K 唤起）
-  expect(source).toContain("e.key.toLowerCase() === 'k'")
-  expect(source).toContain("e.key === 'Escape'")
-  expect(source).toContain("e.key === 'ArrowDown'")
-  expect(source).toContain("e.key === 'ArrowUp'")
 })
 
 test('Given 创造模式 Composer 输入框胶囊 When 检查视觉契约 Then 采用紫色半透明毛玻璃背景配合微光边框与辉光阴影', () => {
@@ -221,8 +194,8 @@ test('Given 创造模式 Composer 输入框胶囊 When 检查视觉契约 Then �
   expect(preloadSource).toContain('backdrop-filter: blur(')
 })
 
-test('Given 创造模式侧栏菜单项 When 检查专家团队与群聊协作 Then 不包含 BETA 与 灵活 tag 徽标', () => {
-  expect(source).toContain("id: 'expert-team', label: '专家团队', icon: UsersRound, view: 'expert-team'")
+test('Given 创造模式侧栏菜单项 When 检查已移除功能和独立群聊 Then 不恢复专家团队或徽标', () => {
+  expect(source).not.toContain("id: 'expert-team', label: '专家团队', icon: UsersRound, view: 'expert-team'")
   expect(source).toContain("id: 'group-chat', label: '群聊协作', icon: UsersRound, view: 'group-chat'")
   expect(source).not.toContain("badge: 'BETA'")
   expect(source).not.toContain("badge: '灵活'")
@@ -307,7 +280,7 @@ test('Given 创造模式智能体团队 (Team) 检查器 When 检查协同与任
 
 test('Given 创造模式工作区文件检查器 When 解析当前会话与工作区 CWD Then 包含响应式订阅、多源 fallback 与零短路加载', () => {
   // 1. client.tsx 声明注入 workspaces 服务，并声明 getActiveWorkspacePath bridge 接口
-  expect(source).toContain("export const inject = ['slots', 'layout', 'sessions', 'workspaces', 'documentPreviews', 'remote.session', 'sidebarRight', 'uiWorkspace', 'conversation']")
+  expect(source).toContain("export const inject = ['slots', 'layout', 'sessions', 'workspaces', 'documentPreviews', 'remote.session', 'sidebarRight', 'uiWorkspace']")
   expect(source).toContain('getActiveWorkspacePath?: (cwd?: string) => Promise<string>')
   expect(preloadSource).toContain('getActiveWorkspacePath: (cwd?: string) => {')
 

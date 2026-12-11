@@ -221,7 +221,7 @@ describe('功能模块发布脚本 --rust', () => {
       format: 'tar.gz',
       entrypoint: 'bin/dsh',
       binaryPath: '/tmp/dsh.tar.gz',
-      required: false,
+      required: true,
     })])
   })
 

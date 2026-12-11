@@ -41,6 +41,7 @@ function oneLine(value: unknown, limit = 256): value is string {
 
 export function createDshBrowserToolBridge(deps: Dependencies) {
   let token: string | undefined
+  let hostRegistrationId: string | undefined
   let paneVisible = false
   let grant: Grant | undefined
   let run: { callId: string; abort: AbortController } | undefined
@@ -66,8 +67,23 @@ export function createDshBrowserToolBridge(deps: Dependencies) {
       || !timingSafeEqual(Buffer.from(token, 'hex'), Buffer.from(body.token, 'hex'))) {
       throw new DshBrowserToolError('浏览器工具未授权', 403)
     }
-    const { sessionId, operation, callId } = body
-    if (!oneLine(sessionId) || !oneLine(operation, 16)) throw new DshBrowserToolError('浏览器工具参数无效', 400)
+    const { sessionId, operation, callId, registrationId } = body
+    if (!oneLine(registrationId, 128) || !oneLine(operation, 16)) throw new DshBrowserToolError('浏览器工具参数无效', 400)
+    if (operation === 'ready' || operation === 'unready') {
+      if (operation === 'ready' && hostRegistrationId !== registrationId) {
+        revoke()
+        hostRegistrationId = registrationId
+      } else if (operation === 'unready' && hostRegistrationId === registrationId) {
+        hostRegistrationId = undefined
+        revoke()
+      }
+      return true
+    }
+    if (hostRegistrationId !== registrationId) {
+      if (operation === 'status') return false
+      throw new DshBrowserToolError('DSH 浏览器工具注册已失效，当前会话未授权', 403)
+    }
+    if (!oneLine(sessionId)) throw new DshBrowserToolError('浏览器工具参数无效', 400)
     const current = grant
     if (!current || current.sessionId !== sessionId || !paneVisible || !deps.isCurrentPage(current.page)) {
       if (current?.sessionId === sessionId) revoke()
@@ -135,12 +151,12 @@ export function createDshBrowserToolBridge(deps: Dependencies) {
 
   return {
     invoke,
-    startHost() { revoke(); token = randomBytes(32).toString('hex'); return token },
-    stopHost() { token = undefined; revoke() },
+    startHost() { revoke(); hostRegistrationId = undefined; token = randomBytes(32).toString('hex'); return token },
+    stopHost() { token = undefined; hostRegistrationId = undefined; revoke() },
     setPaneVisible(visible: boolean) { paneVisible = visible; if (!visible) revoke() },
     stage(requestId: unknown, target: unknown): boolean {
       const page = target && typeof target === 'object' ? target as Partial<NavigateWebTabInput> : null
-      if (!token || !paneVisible || !oneLine(requestId, 128) || !page || !oneLine(page.tabId) || !oneLine(page.url, 4096)) return false
+      if (!hostRegistrationId || !paneVisible || !oneLine(requestId, 128) || !page || !oneLine(page.tabId) || !oneLine(page.url, 4096)) return false
       const validated = { tabId: page.tabId, url: page.url }
       if (!deps.isCurrentPage(validated)) return false
       if (grant?.requestId === requestId) return grant.page.tabId === validated.tabId && grant.page.url === validated.url

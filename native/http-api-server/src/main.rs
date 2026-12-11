@@ -14,10 +14,7 @@ mod agent_mail;
 mod alipay_bot;
 mod app_update;
 mod auth_session;
-mod automation;
-mod automation_scheduler;
 mod edu_api_client;
-mod expert_teams;
 mod memory;
 mod model_request_client;
 mod model_request_transport;
@@ -35,13 +32,7 @@ mod workspace_mcp;
 mod workspace_skills;
 
 use auth_session::{AuthError, AuthSession, AuthStorage, PersistedAuth};
-use automation::{
-    AutomationCreateInput, AutomationError, AutomationRunInput, AutomationStore,
-    AutomationUpdateInput,
-};
-use automation_scheduler::AutomationScheduler;
 use edu_api_client::{EduApiClient, EduApiResponse, DEFAULT_MAX_CONCURRENT_REQUESTS};
-use expert_teams::{ExpertTeamError, ExpertTeamStore};
 use memory::{
     MemoryCaptureBatchInput, MemoryCaptureInput, MemoryContextInput, MemoryError,
     MemoryExportInput, MemoryImportInput, MemoryKind, MemoryMaintenanceApplyInput,
@@ -59,8 +50,7 @@ use pi_rpc::{
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 use skill_market::{
-    handle_request as handle_skill_market_request, SkillMarketError, SkillMarketState,
-    WorkingBackend,
+    SkillMarketError, SkillMarketState, WorkingBackend,
 };
 use working_gateway::{
     handle_working_gateway_request, is_working_gateway_path, is_working_oauth_callback_path,
@@ -1572,15 +1562,12 @@ fn handle_connection(
     working_gateway: Option<Arc<WorkingGateway>>,
     workers: Arc<PiWorkerManager>,
     memory_store: Arc<MemoryStore>,
-    expert_team_store: Arc<ExpertTeamStore>,
     skill_market_state: Arc<SkillMarketState>,
     working_payment_state: Arc<WorkingPaymentState>,
     payment_workspace: Arc<PaymentWorkspace>,
     workspace_mcp_store: Arc<WorkspaceMcpStore>,
     workspace_dev_store: Arc<WorkspaceDevStore>,
     workspace_skills_store: Arc<WorkspaceSkillsStore>,
-    automation_store: Arc<AutomationStore>,
-    automation_scheduler: Arc<AutomationScheduler>,
 ) {
     let _ = stream.set_read_timeout(Some(connection_read_timeout()));
     let request = match read_http_request(&mut stream) {
@@ -1626,6 +1613,12 @@ fn handle_connection(
         || path.starts_with("/api/chatrooms/")
         || path == "/api/internal/chatrooms"
         || path.starts_with("/api/internal/chatrooms/")
+        || path == "/api/automations" || path.starts_with("/api/automations/")
+        || path == "/api/internal/agent/automation-tool"
+        || path == "/api/internal/automation" || path.starts_with("/api/internal/automation/")
+        || path == "/api/expert-teams" || path.starts_with("/api/expert-teams/")
+        || path == "/api/internal/expert-teams" || path.starts_with("/api/internal/expert-teams/")
+        || path == "/api/working/skill-market" || path.starts_with("/api/working/skill-market/")
     {
         send_json_response(
             &mut stream,
@@ -1686,12 +1679,10 @@ fn handle_connection(
 
     if request.method == "GET" && path == "/api/health" {
         let memory_available = memory_store.integrity_check().is_ok();
-        let expert_teams_available = expert_team_store.integrity_check().is_ok();
         let health_body = format!(
-            r#"{{"ok":true,"service":"copis-http-api","port":{},"memory":{{"available":{},"backend":"sqlite","schemaVersion":1}},"expertTeams":{{"available":{},"backend":"sqlite","schemaVersion":1,"execution":"pi-only"}}}}"#,
+            r#"{{"ok":true,"service":"copis-http-api","port":{},"memory":{{"available":{},"backend":"sqlite","schemaVersion":1}},"expertTeams":{{"available":false}}}}"#,
             configured_port(),
             memory_available,
-            expert_teams_available,
         );
         send_json_response(&mut stream, 200, &health_body, origin);
         let _ = stream.shutdown(Shutdown::Both);
@@ -1739,36 +1730,6 @@ fn handle_connection(
 
     if path == "/api/memory" || path.starts_with("/api/memory/") {
         handle_memory_route(&mut stream, &request, origin, &memory_store);
-        let _ = stream.shutdown(Shutdown::Both);
-        return;
-    }
-
-    if path == "/api/automations" || path.starts_with("/api/automations/") {
-        handle_automation_route(
-            &mut stream,
-            &request,
-            origin,
-            &automation_store,
-            &automation_scheduler,
-        );
-        let _ = stream.shutdown(Shutdown::Both);
-        return;
-    }
-
-    if path == "/api/internal/agent/automation-tool" {
-        handle_internal_automation_tool(&mut stream, &request, origin, &automation_store);
-        let _ = stream.shutdown(Shutdown::Both);
-        return;
-    }
-
-    if path == "/api/expert-teams" || path.starts_with("/api/expert-teams/") {
-        handle_expert_team_route(&mut stream, &request, origin, &expert_team_store);
-        let _ = stream.shutdown(Shutdown::Both);
-        return;
-    }
-
-    if path == "/api/internal/expert-teams" || path.starts_with("/api/internal/expert-teams/") {
-        handle_internal_expert_team_route(&mut stream, &request, origin, &expert_team_store);
         let _ = stream.shutdown(Shutdown::Both);
         return;
     }
@@ -2060,32 +2021,6 @@ fn handle_connection(
         return;
     }
 
-    if is_skill_market_path(path) {
-        match handle_skill_market_request(
-            &skill_market_state,
-            &request.method,
-            &request.target,
-            &request.body,
-        ) {
-            Ok(response) => {
-                if response.status == 204 {
-                    send_empty_response(&mut stream, 204, origin);
-                } else if let Some(body) = response.body {
-                    let body = serde_json::to_string(&body).unwrap_or_else(|_| "null".to_string());
-                    send_json_response(&mut stream, response.status, &body, origin);
-                } else {
-                    send_empty_response(&mut stream, response.status, origin);
-                }
-            }
-            Err(error) => {
-                let body = json!({ "error": error.message, "code": error.code }).to_string();
-                send_json_response(&mut stream, error.status, &body, origin);
-            }
-        }
-        let _ = stream.shutdown(Shutdown::Both);
-        return;
-    }
-
     if is_working_payment_path(path) {
         match handle_working_payment_request(
             &skill_market_state,
@@ -2237,10 +2172,6 @@ fn handle_agent_stop(
     }
 }
 
-fn is_skill_market_path(path: &str) -> bool {
-    path == "/api/working/skill-market" || path.starts_with("/api/working/skill-market/")
-}
-
 fn is_working_payment_path(path: &str) -> bool {
     [
         "/api/working/diamond-packages",
@@ -2390,402 +2321,6 @@ fn handle_workspace_mcp_route(
             send_json_response(stream, status, &body, origin);
         }
     }
-}
-
-fn handle_automation_route(
-    stream: &mut TcpStream,
-    request: &HttpRequest,
-    origin: Option<&str>,
-    store: &AutomationStore,
-    scheduler: &Arc<AutomationScheduler>,
-) {
-    let path = request.target.split('?').next().unwrap_or(&request.target);
-    let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
-    let result = match (request.method.as_str(), parts.as_slice()) {
-        ("GET", ["api", "automations"]) => store.list().map(|automations| json!(automations)),
-        ("POST", ["api", "automations"]) => {
-            serde_json::from_slice::<AutomationCreateInput>(&request.body)
-                .map_err(|_| AutomationError::Validation("定时任务请求格式不正确".to_string()))
-                .and_then(|input| store.create(input))
-        }
-        ("GET", ["api", "automations", id]) => store
-            .get(id)
-            .and_then(|automation| automation.ok_or(AutomationError::NotFound)),
-        ("PATCH", ["api", "automations", id]) => {
-            serde_json::from_slice::<AutomationUpdateInput>(&request.body)
-                .map_err(|_| AutomationError::Validation("定时任务请求格式不正确".to_string()))
-                .and_then(|input| store.update(id, input))
-        }
-        ("DELETE", ["api", "automations", id]) => store
-            .delete(id)
-            .map(|deleted| json!({ "deleted": deleted })),
-        ("POST", ["api", "automations", id, "runs"]) => {
-            serde_json::from_slice::<AutomationRunInput>(&request.body)
-                .map_err(|_| AutomationError::Validation("定时任务运行记录格式不正确".to_string()))
-                .and_then(|input| store.append_run(id, input))
-        }
-        ("POST", ["api", "automations", id, "next-run"]) => {
-            match serde_json::from_slice::<Value>(&request.body)
-                .ok()
-                .and_then(|body| body.get("nextRunAt").and_then(Value::as_u64))
-            {
-                Some(next_run_at) => store
-                    .set_next_run_at(id, next_run_at)
-                    .map(|_| json!({ "updated": true })),
-                None => Err(AutomationError::Validation(
-                    "nextRunAt 参数不正确".to_string(),
-                )),
-            }
-        }
-        ("POST", ["api", "automations", id, "last-session"]) => {
-            match serde_json::from_slice::<Value>(&request.body)
-                .ok()
-                .and_then(|body| {
-                    body.get("sessionId")
-                        .and_then(Value::as_str)
-                        .filter(|value| !value.trim().is_empty())
-                        .map(str::to_string)
-                }) {
-                Some(session_id) => store
-                    .set_last_session_id(id, &session_id)
-                    .map(|_| json!({ "updated": true })),
-                None => Err(AutomationError::Validation(
-                    "sessionId 参数不正确".to_string(),
-                )),
-            }
-        }
-        ("POST", ["api", "automations", id, "run"]) => scheduler
-            .run_now(id)
-            .map(|started| json!({ "started": started })),
-        _ => Err(AutomationError::NotFound),
-    };
-    send_automation_result(stream, result, origin);
-}
-
-fn handle_internal_automation_tool(
-    stream: &mut TcpStream,
-    request: &HttpRequest,
-    origin: Option<&str>,
-    store: &AutomationStore,
-) {
-    if request.method != "POST" {
-        send_automation_result(stream, Err(AutomationError::NotFound), origin);
-        return;
-    }
-    let body = match serde_json::from_slice::<Value>(&request.body) {
-        Ok(body) => body,
-        Err(_) => {
-            send_automation_result(
-                stream,
-                Err(AutomationError::Validation(
-                    "定时任务工具请求格式不正确".to_string(),
-                )),
-                origin,
-            );
-            return;
-        }
-    };
-    let session_id = body.get("sessionId").and_then(Value::as_str).unwrap_or("");
-    let token = body
-        .get("capabilityToken")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    let action = body.get("action").and_then(Value::as_str).unwrap_or("");
-    let input = body.get("input").cloned().unwrap_or_else(|| json!({}));
-    let context = match automation::worker_automation_context(session_id, token) {
-        Ok(context) => context,
-        Err(error) => {
-            send_automation_result(stream, Err(error), origin);
-            return;
-        }
-    };
-    let result = match action {
-        "list" => store
-            .list()
-            .map(|automations| json!({ "automations": automations })),
-        "get" => input
-            .get("id")
-            .and_then(Value::as_str)
-            .or_else(|| {
-                (context.triggered_by == "automation")
-                    .then(|| context.source_automation_id.as_deref())
-                    .flatten()
-            })
-            .map_or_else(
-                || Err(AutomationError::Validation("id 必填".to_string())),
-                |id| {
-                    store
-                        .get(id)
-                        .and_then(|automation| automation.ok_or(AutomationError::NotFound))
-                        .map(|automation| json!({ "automation": automation }))
-                },
-            ),
-        "create" => bind_automation_create_input(input, &context, session_id).and_then(|create| {
-            store
-                .create_for_session(create, &context.triggered_by)
-                .map(|automation| json!({ "automation": automation }))
-        }),
-        "update" => {
-            let id = input
-                .get("id")
-                .and_then(Value::as_str)
-                .or_else(|| {
-                    (context.triggered_by == "automation")
-                        .then(|| context.source_automation_id.as_deref())
-                        .flatten()
-                })
-                .ok_or_else(|| {
-                    AutomationError::Validation(
-                        "id 必填；只有定时任务自动执行中才可以省略 id".to_string(),
-                    )
-                });
-            match id {
-                Ok(id) => serde_json::from_value::<AutomationUpdateInput>(
-                    input.get("changes").cloned().unwrap_or_else(|| json!({})),
-                )
-                .map_err(|_| AutomationError::Validation("修改定时任务参数不正确".to_string()))
-                .and_then(|update| store.update(id, update))
-                .map(|automation| json!({ "automation": automation })),
-                Err(error) => Err(error),
-            }
-        }
-        "delete" => input.get("id").and_then(Value::as_str).map_or_else(
-            || Err(AutomationError::Validation("id 必填".to_string())),
-            |id| {
-                store
-                    .delete(id)
-                    .map(|deleted| json!({ "deleted": deleted }))
-            },
-        ),
-        _ => Err(AutomationError::NotFound),
-    };
-    send_automation_result(stream, result, origin);
-}
-
-/// Automation 工具不能从模型输入读取渠道、模型和工作区归属；这些字段只由 capability 绑定。
-/// 必须在反序列化前注入，否则工具 schema 省略 channelId 时会被必填 DTO 提前拒绝。
-fn bind_automation_create_input(
-    mut input: Value,
-    context: &automation::WorkerAutomationContext,
-    session_id: &str,
-) -> Result<AutomationCreateInput, AutomationError> {
-    let object = input
-        .as_object_mut()
-        .ok_or_else(|| AutomationError::Validation("创建定时任务参数不正确".to_string()))?;
-    object.insert("channelId".to_string(), json!(context.channel_id));
-    object.insert("modelId".to_string(), json!(context.model_id));
-    object.insert("workspaceId".to_string(), json!(context.workspace_id));
-    object.insert("sourceSessionId".to_string(), json!(session_id));
-    serde_json::from_value::<AutomationCreateInput>(input)
-        .map_err(|_| AutomationError::Validation("创建定时任务参数不正确".to_string()))
-}
-
-fn send_automation_result(
-    stream: &mut TcpStream,
-    result: Result<Value, AutomationError>,
-    origin: Option<&str>,
-) {
-    match result {
-        Ok(value) => send_json_response(stream, 200, &value.to_string(), origin),
-        Err(error) => {
-            let (status, code) = match error {
-                AutomationError::Validation(_) => (400, "invalid_automation_request"),
-                AutomationError::NotFound => (404, "automation_not_found"),
-                AutomationError::Storage(_) => (500, "automation_storage_error"),
-            };
-            let body = json!({ "error": error.to_string(), "code": code }).to_string();
-            send_json_response(stream, status, &body, origin);
-        }
-    }
-}
-
-fn handle_expert_team_route(
-    stream: &mut TcpStream,
-    request: &HttpRequest,
-    origin: Option<&str>,
-    store: &ExpertTeamStore,
-) {
-    match expert_teams::handle_request(store, &request.method, &request.target, &request.body) {
-        Ok(response) => {
-            send_json_response(stream, response.status, &response.body.to_string(), origin)
-        }
-        Err(error) => send_expert_team_error(stream, error, origin),
-    }
-}
-
-fn handle_internal_expert_team_route(
-    stream: &mut TcpStream,
-    request: &HttpRequest,
-    origin: Option<&str>,
-    store: &ExpertTeamStore,
-) {
-    if !is_internal_token_valid(request) {
-        send_json_response(
-            stream,
-            403,
-            r#"{"error":"内部专家团队执行接口未授权","code":"internal_token_required"}"#,
-            None,
-        );
-        return;
-    }
-    let parts: Vec<&str> = request
-        .target
-        .split('?')
-        .next()
-        .unwrap_or_default()
-        .split('/')
-        .filter(|part| !part.is_empty())
-        .collect();
-    if parts.len() < 5 || parts[..3] != ["api", "internal", "expert-teams"] || parts[3] != "runs" {
-        send_expert_team_error(
-            stream,
-            ExpertTeamError::NotFound("专家团队内部路由不存在".to_string()),
-            origin,
-        );
-        return;
-    }
-    let run_id = parts[4];
-    let result = match (
-        request.method.as_str(),
-        parts.get(5).copied(),
-        parts.get(6).copied(),
-    ) {
-        ("POST", Some("claim"), None) => store.claim_run(run_id),
-        ("POST", Some("events"), None) => {
-            let value = match serde_json::from_slice::<Value>(&request.body) {
-                Ok(value) => value,
-                Err(_) => {
-                    send_expert_team_error(
-                        stream,
-                        ExpertTeamError::Validation("事件请求不是有效 JSON".to_string()),
-                        origin,
-                    );
-                    return;
-                }
-            };
-            let event_type = value
-                .get("type")
-                .or_else(|| value.get("eventType"))
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            let mut payload = value.get("payload").cloned().unwrap_or_else(|| json!({}));
-            if let Some(node_id) = value.get("nodeId") {
-                if let Some(payload_object) = payload.as_object_mut() {
-                    payload_object.insert("nodeId".to_string(), node_id.clone());
-                }
-            }
-            store.append_run_event(run_id, event_type, payload)
-        }
-        ("POST", Some("nodes"), Some(node_id)) if parts.len() == 7 => {
-            let value = match serde_json::from_slice::<Value>(&request.body) {
-                Ok(value) => value,
-                Err(_) => {
-                    send_expert_team_error(
-                        stream,
-                        ExpertTeamError::Validation("节点状态请求不是有效 JSON".to_string()),
-                        origin,
-                    );
-                    return;
-                }
-            };
-            store.update_run_node(run_id, node_id, value)
-        }
-        ("POST", Some("nodes"), Some(node_id)) if parts.len() == 8 => {
-            let mut value = match serde_json::from_slice::<Value>(&request.body) {
-                Ok(value) => value,
-                Err(_) => {
-                    send_expert_team_error(
-                        stream,
-                        ExpertTeamError::Validation("节点状态请求不是有效 JSON".to_string()),
-                        origin,
-                    );
-                    return;
-                }
-            };
-            let Some(value_object) = value.as_object_mut() else {
-                send_expert_team_error(
-                    stream,
-                    ExpertTeamError::Validation("节点状态请求必须是 JSON 对象".to_string()),
-                    origin,
-                );
-                return;
-            };
-            let status = match parts[7] {
-                "start" => "running",
-                "complete" => "succeeded",
-                "fail" => "failed",
-                "cancel" => "cancelled",
-                _ => {
-                    send_expert_team_error(
-                        stream,
-                        ExpertTeamError::NotFound("专家团队内部节点路由不存在".to_string()),
-                        origin,
-                    );
-                    return;
-                }
-            };
-            value_object.insert("status".to_string(), Value::String(status.to_string()));
-            if status == "running" {
-                value_object.insert(
-                    "startedAt".to_string(),
-                    json!(unix_timestamp_millis() as i64),
-                );
-            } else {
-                value_object.insert(
-                    "completedAt".to_string(),
-                    json!(unix_timestamp_millis() as i64),
-                );
-            }
-            store.update_run_node(run_id, node_id, value)
-        }
-        ("POST", Some("artifacts"), None) => {
-            let value = match serde_json::from_slice::<Value>(&request.body) {
-                Ok(value) => value,
-                Err(_) => {
-                    send_expert_team_error(
-                        stream,
-                        ExpertTeamError::Validation("artifact 请求不是有效 JSON".to_string()),
-                        origin,
-                    );
-                    return;
-                }
-            };
-            store.add_artifact(run_id, value)
-        }
-        ("POST", Some("complete"), None) => {
-            let value = match serde_json::from_slice::<Value>(&request.body) {
-                Ok(value) => value,
-                Err(_) => {
-                    send_expert_team_error(
-                        stream,
-                        ExpertTeamError::Validation("run 完成请求不是有效 JSON".to_string()),
-                        origin,
-                    );
-                    return;
-                }
-            };
-            let status = value.get("status").and_then(Value::as_str).unwrap_or("");
-            store.complete_run(run_id, status)
-        }
-        _ => Err(ExpertTeamError::NotFound(
-            "专家团队内部路由不存在".to_string(),
-        )),
-    };
-    match result {
-        Ok(value) => send_json_response(stream, 200, &value.to_string(), origin),
-        Err(error) => send_expert_team_error(stream, error, origin),
-    }
-}
-
-fn send_expert_team_error(stream: &mut TcpStream, error: ExpertTeamError, origin: Option<&str>) {
-    let (status, code) = match error {
-        ExpertTeamError::Validation(_) => (400, "invalid_expert_team_request"),
-        ExpertTeamError::NotFound(_) => (404, "expert_team_not_found"),
-        ExpertTeamError::Conflict(_) => (409, "expert_team_conflict"),
-        ExpertTeamError::Storage(_) => (500, "expert_team_storage_error"),
-    };
-    let body = json!({ "error": error.to_string(), "code": code });
-    send_json_response(stream, status, &body.to_string(), origin);
 }
 
 fn is_allowed_origin(_origin: &str) -> bool {
@@ -3968,19 +3503,6 @@ fn resolve_config_directory() -> PathBuf {
     PathBuf::from(home).join(".copis")
 }
 
-fn resolve_expert_teams_directory() -> PathBuf {
-    if let Ok(directory) = std::env::var("COPIS_EXPERT_TEAMS_DIR") {
-        if !directory.trim().is_empty() {
-            return PathBuf::from(directory);
-        }
-    }
-
-    let home = std::env::var("HOME")
-        .or_else(|_| std::env::var("USERPROFILE"))
-        .unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join(".copis").join("expert-teams")
-}
-
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     if needle.is_empty() {
         return Some(0);
@@ -4073,13 +3595,6 @@ fn main() {
             process::exit(1);
         }
     };
-    let expert_team_store = match ExpertTeamStore::open(resolve_expert_teams_directory()) {
-        Ok(store) => Arc::new(store),
-        Err(error) => {
-            eprintln!("[HTTP API] Expert Teams 存储初始化失败: {}", error);
-            process::exit(1);
-        }
-    };
     let skill_market_state = Arc::new(SkillMarketState::production(Arc::new(AuthWorkingBackend {
         auth: Arc::clone(&auth_session),
     })));
@@ -4105,14 +3620,6 @@ fn main() {
     let workspace_mcp_store = Arc::new(WorkspaceMcpStore::open(resolve_config_directory()));
     let workspace_dev_store = Arc::new(WorkspaceDevStore::open(resolve_config_directory()));
     let workspace_skills_store = Arc::new(WorkspaceSkillsStore::open(resolve_config_directory()));
-    let automation_store = Arc::new(AutomationStore::open(resolve_config_directory()));
-    let automation_scheduler = Arc::new(AutomationScheduler::new(
-        Arc::clone(&automation_store),
-        Arc::clone(&bridge),
-        Arc::clone(&workers),
-    ));
-    automation_scheduler.start();
-
     let auth_observer_storage = Arc::clone(&bridge_auth_storage);
     let auth_session_weak = Arc::downgrade(&auth_session);
     auth_session.set_auth_state_observer(Arc::new(move |_| {
@@ -4148,15 +3655,12 @@ fn main() {
                 let connection_working_gateway = Arc::clone(&working_gateway);
                 let connection_workers = Arc::clone(&workers);
                 let connection_memory = Arc::clone(&memory_store);
-                let connection_expert_teams = Arc::clone(&expert_team_store);
                 let connection_skill_market = Arc::clone(&skill_market_state);
                 let connection_working_payment = Arc::clone(&working_payment_state);
                 let connection_payment_workspace = Arc::clone(&payment_workspace);
                 let connection_workspace_mcp = Arc::clone(&workspace_mcp_store);
                 let connection_workspace_dev = Arc::clone(&workspace_dev_store);
                 let connection_workspace_skills = Arc::clone(&workspace_skills_store);
-                let connection_automation = Arc::clone(&automation_store);
-                let connection_automation_scheduler = Arc::clone(&automation_scheduler);
                 let connection_active = Arc::clone(&active_connections);
                 thread::spawn(move || {
                     let _guard = ConnectionCountGuard(connection_active);
@@ -4166,15 +3670,12 @@ fn main() {
                         Some(connection_working_gateway),
                         connection_workers,
                         connection_memory,
-                        connection_expert_teams,
                         connection_skill_market,
                         connection_working_payment,
                         connection_payment_workspace,
                         connection_workspace_mcp,
                         connection_workspace_dev,
                         connection_workspace_skills,
-                        connection_automation,
-                        connection_automation_scheduler,
                     )
                 });
             }
@@ -4193,9 +3694,6 @@ mod tests;
 #[path = "auth_session_tests.rs"]
 mod auth_session_tests;
 
-#[cfg(test)]
-#[path = "automation_test.rs"]
-mod automation_test;
 
 #[cfg(test)]
 #[path = "edu_api_client_tests.rs"]
@@ -4220,7 +3718,3 @@ mod model_request_client_tests;
 #[cfg(test)]
 #[path = "working_model_test.rs"]
 mod working_model_test;
-
-#[cfg(test)]
-#[path = "automation_scheduler_test.rs"]
-mod automation_scheduler_test;

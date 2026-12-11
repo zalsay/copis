@@ -9,7 +9,6 @@ export interface DshCordisStatus {
   error?: string
 }
 
-export const DEFAULT_DSH_PINNED_MENU_IDS = ['search', 'schedule', 'automations'] as const
 
 /** DSH RC2 原生展开侧栏的宽度区间，不含折叠栏。 */
 export const DSH_SIDEBAR_MIN_WIDTH = 264
@@ -33,9 +32,9 @@ export type DshClientEvent =
   | { type: 'COPIS_DSH_SESSION_VIEWED'; sessionId: string }
   | { type: 'COPIS_NAVIGATE'; view: string; tab?: string }
   | { type: 'COPIS_SWITCH_MODE'; mode: string }
-  | { type: 'COPIS_OPEN_SEARCH' }
   | { type: 'COPIS_OPEN_SETTINGS' }
   | { type: 'COPIS_OPEN_FEEDBACK' }
+  | { type: 'COPIS_DSH_NATIVE_SETTINGS'; open: boolean }
   | { type: 'COPIS_DSH_SIDEBAR_INFO'; width: number; wide?: boolean; collapsed?: boolean }
   | { type: 'COPIS_OPEN_SESSION'; sessionType: 'agent' | 'chat'; sessionId: string; title?: string }
 
@@ -101,6 +100,3 @@ export interface DshRoomSidebarSnapshot {
   status: 'loading' | 'ready' | 'error' | 'signed-out'
   busy: boolean
 }
-
-/** 网页对话草稿（含上下文前缀）的最大字符数。 */
-export const DSH_WEB_PAGE_DRAFT_LIMIT = 16_000

@@ -19,7 +19,7 @@ test.skipIf(!runtimeRoot)('实际 DSH SDK 注册浏览器工具，仅绑定用�
     const { token: capability, ...payload } = await request.json() as Record<string, unknown>
     if (capability !== token) return Response.json({ error: '未授权' }, { status: 403 })
     calls.push(payload)
-    return Response.json({ result: payload.operation === 'status' ? payload.sessionId === validSessionId : '测试返回' })
+    return Response.json({ result: payload.operation === 'status' ? payload.sessionId === validSessionId : payload.operation === 'ready' || payload.operation === 'unready' ? true : '测试返回' })
   } })
   try {
     for (const name of ['dsh-session', 'dsh-session-projection', 'dsh-system-prompt', 'dsh-agent', 'dsh-tools']) {
@@ -31,6 +31,7 @@ test.skipIf(!runtimeRoot)('实际 DSH SDK 注册浏览器工具，仅绑定用�
     const plugin = await import(pathToFileURL(join(import.meta.dir, '../../../dsh-plugins/copis-creation-web/lib/index.js')).href)
     await ctx.plugin(plugin)
     expect(process.env.COPIS_DSH_BROWSER_TOOL_TOKEN).toBeUndefined()
+    expect(calls[0]).toMatchObject({ operation: 'ready', registrationId: expect.any(String) })
     const makeAgent = async (id: string, kind: string) => {
       const session = ctx.sessions.create(SessionId(id))
       const agent = { id: session.id, session, ctx, status: 'running', options: {}, model: {}, inbox: {}, send() {}, followup() {}, steer() {}, inject() {}, cancel() {}, whenIdle: async () => {} }

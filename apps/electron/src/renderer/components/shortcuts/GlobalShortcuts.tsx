@@ -128,16 +128,6 @@ export function GlobalShortcuts(): null {
     useCallback(() => setSearchOpen(true), [setSearchOpen]),
   )
 
-  // Cmd+Shift+T / Ctrl+Shift+T → 打开或聚焦独立任务/日程窗口
-  useShortcut(
-    'open-planning',
-    useCallback(() => {
-      void window.electronAPI.openPlanningWindow().catch((error) => {
-        console.error('[任务/日程] 打开独立窗口失败:', error)
-      })
-    }, []),
-  )
-
   // 宿主获得焦点时将新建会话交给 DSH。
   useShortcut('new-session', requestDshNewSession)
 

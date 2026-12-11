@@ -392,7 +392,7 @@ describe('登录后功能模块启动契约', () => {
         return new Response(new Uint8Array(nodeContent), { status: 200, headers: { 'content-length': String(nodeContent.byteLength) } })
       }
       if (input.endsWith('/alipay-bot-0.3.40.tar.gz')) {
-        return new Response(new Uint8Array(alipayBotContent), { status: 200, headers: { 'content-length': String(alipayBotContent.byteLength) } })
+        throw new Error('启动时不应下载支付宝智能体 CLI')
       }
       if (input.endsWith('/playwright-core-1.62.1.tar.gz')) {
         return new Response(new Uint8Array(playwrightCoreContent), { status: 200, headers: { 'content-length': String(playwrightCoreContent.byteLength) } })
@@ -421,15 +421,11 @@ describe('登录后功能模块启动契约', () => {
         ['node-runtime', true, true],
         ['rust-http-api', true, true],
         ['officecli', false, false],
-        ['alipay-bot', true, true],
+        ['alipay-bot', false, false],
         ['playwright-core', true, true],
         ['python-runtime', true, true],
         ['agently-cli', false, false],
-        ['dsh', false, false],
         ...(process.platform === 'darwin' ? [['chrome-desktop-cli', false, false]] : []),
-        ['codex-cli', false, false],
-        ['pi-worker', false, false],
-        ['pi-web-extension', false, false],
         ['default-resources', false, false],
       ])
       expect(progress.some((item) => item.phase === 'modules' && item.progress === 0.95)).toBe(true)
@@ -437,8 +433,6 @@ describe('登录后功能模块启动契约', () => {
       expect(progress.at(-1)).toMatchObject({ phase: 'ready', progress: 1 })
       expect(records.map((record) => record.port)).toEqual(['51741', '51740', '51740'])
       expect(records.some((record) => record.runtimeRoot?.includes('/node-runtime/'))).toBe(true)
-      expect(records.some((record) => record.alipayBotCli?.includes('/alipay-bot/'))).toBe(true)
-      expect(records.some((record) => record.alipayBotNode?.endsWith('/' + nodeEntry))).toBe(true)
       expect(records.some((record) => record.pythonRuntimeRoot?.includes('/python-runtime/'))).toBe(true)
     } finally {
       await stopHttpApiServer(5)
@@ -446,7 +440,7 @@ describe('登录后功能模块启动契约', () => {
     }
   })
 
-  test('自动补装 Node 并升级已有支付宝模块；检查失败时使用已就绪的本地组件', async () => {
+  test('自动补装 Node 并保留已有可选支付宝模块；检查失败时使用已就绪的本地组件', async () => {
     const rootDir = mkdtempSync(join(tmpdir(), 'copis-functional-module-startup-runtime-refresh-'))
     const modulesRoot = join(rootDir, 'modules')
     const newNodeContent = createTarGz({ [nodeEntry]: 'new-node', 'bin/npm': 'new-npm' })
@@ -577,7 +571,7 @@ describe('登录后功能模块启动契约', () => {
       expect(records).toHaveLength(2)
       expect(records[0]?.child.killed).toBe(true)
       expect(records[0]?.alipayBotCli).toContain('/alipay-bot/0.3.39-')
-      expect(records[1]?.alipayBotCli).toContain('/alipay-bot/0.3.40-')
+      expect(records[1]?.alipayBotCli).toContain('/alipay-bot/0.3.39-')
       expect(records[1]?.alipayBotNode).toContain('/node-runtime/24.19.4-')
 
       const requests: string[] = []
@@ -593,7 +587,7 @@ describe('登录后功能模块启动契约', () => {
         },
       })
       expect(requests).toEqual(['https://download.example.com/manifest.json', 'http://127.0.0.1:51740/api/health'])
-      expect(statuses.find(item => item.name === 'alipay-bot')?.version).toBe('0.3.40')
+      expect(statuses.find(item => item.name === 'alipay-bot')?.version).toBe('0.3.39')
       expect(records).toHaveLength(2)
 
       const updatedRust = 'new-rust-api'

@@ -25,6 +25,10 @@ test('Given 功能模块安装 When 名称无效或窗口销毁 Then 拒绝无�
   const { registerRuntimeServicesIpcHandlers } = await import('../ipc/runtime.ipc')
   registerRuntimeServicesIpcHandlers()
   await expect(h.invoke(C.INSTALL, { sender: {} }, { name: ' ' })).rejects.toThrow('功能模块安装参数不正确')
+  for (const name of ['dsh','pi-worker','pi-web-extension','codex-cli']) {
+    await expect(h.invoke(C.INSTALL, {sender:{}}, {name})).rejects.toThrow('不提供手动下载')
+    await expect(h.invoke(C.CHECK, {sender:{}}, name)).rejects.toThrow('不提供手动下载')
+  }
   expect(install).not.toHaveBeenCalled()
   expect(await h.invoke(C.INSTALL, { sender: {} }, { name: 'node-runtime' })).toEqual({ status: 'installed' })
   expect(send).toHaveBeenCalledTimes(1)

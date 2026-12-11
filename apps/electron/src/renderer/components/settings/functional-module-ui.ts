@@ -34,8 +34,8 @@ export const FUNCTIONAL_MODULE_DEFINITIONS: readonly FunctionalModuleDefinition[
   {
     name: 'alipay-bot',
     displayName: '支付宝智能体 CLI',
-    description: '为默认工作区提供支付宝付款能力',
-    required: true,
+    description: '为默认工作区提供支付宝付款能力；安装后重启应用生效',
+    required: false,
   },
   {
     name: 'playwright-core',
@@ -55,21 +55,7 @@ export const FUNCTIONAL_MODULE_DEFINITIONS: readonly FunctionalModuleDefinition[
     description: '为 Copis 提供 Agent 原生邮箱 (@agent.qq.com) 收发与管理能力；安装后重启应用生效',
     required: false,
   },
-  {
-    name: 'dsh',
-    displayName: '创造模式',
-    description: '为 Copis 提供创造模式智能体运行时与工具执行环境',
-    required: false,
-  },
-  { name: 'pi-worker', displayName: 'Pi Worker 与 Copis CLI', description: '运行 Pi Agent 和 Copis 命令行；安装后重启应用生效', required: false },
-  { name: 'pi-web-extension', displayName: 'Pi 联网扩展', description: '为 Pi Worker 提供网页搜索和读取能力；安装后重启应用生效', required: false },
   { name: 'default-resources', displayName: '默认技能和素材', description: '安装技能模板、教程、品牌素材和浏览器光标；重启应用后同步技能', required: false },
-  {
-    name: 'codex-cli',
-    displayName: '专业模式',
-    description: '为 Copis 提供专业模式智能体运行时与核心执行环境',
-    required: false,
-  },
   {
     name: 'chrome-desktop-cli',
     displayName: 'MCC · Chrome 桌面自动化',

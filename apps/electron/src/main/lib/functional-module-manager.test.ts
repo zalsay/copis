@@ -4,7 +4,6 @@ import { existsSync, readFileSync, readdirSync, mkdtempSync, rmSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { FunctionalModuleFetch } from './functional-module-manager'
-import { shouldInstallDshModule } from '../../renderer/components/creation/creation-dsh-helper'
 import {
   fetchFunctionalModuleManifest,
   checkFunctionalModule,
@@ -261,14 +260,12 @@ describe('COS 功能模块统一管理', () => {
   test('模块状态注册表包含全部模块且必要模块正确标记', () => {
     const statuses = getFunctionalModuleStatuses(createRoot())
 
-    expect(statuses.map((item) => item.name)).toEqual(['node-runtime', 'rust-http-api', 'officecli', 'alipay-bot', 'playwright-core', 'python-runtime', 'agently-cli', 'dsh', ...(process.platform === 'darwin' ? ['chrome-desktop-cli'] : []), 'codex-cli', 'pi-worker', 'pi-web-extension', 'default-resources'])
+    expect(statuses.map((item) => item.name)).toEqual(['node-runtime', 'rust-http-api', 'officecli', 'alipay-bot', 'playwright-core', 'python-runtime', 'agently-cli', ...(process.platform === 'darwin' ? ['chrome-desktop-cli'] : []), 'default-resources'])
     expect(statuses.find((item) => item.name === 'node-runtime')?.required).toBe(true)
     expect(statuses.find((item) => item.name === 'rust-http-api')?.required).toBe(true)
     expect(statuses.find((item) => item.name === 'officecli')?.required).toBe(false)
-    expect(statuses.find((item) => item.name === 'alipay-bot')?.required).toBe(true)
+    expect(statuses.find((item) => item.name === 'alipay-bot')?.required).toBe(false)
     expect(statuses.find((item) => item.name === 'agently-cli')?.required).toBe(false)
-    expect(statuses.find((item) => item.name === 'dsh')?.required).toBe(false)
-    expect(statuses.find((item) => item.name === 'codex-cli')?.required).toBe(false)
   })
 
   test('模块状态注册表包含浏览器自动化内核且标记为必选', () => {
@@ -281,14 +278,9 @@ describe('COS 功能模块统一管理', () => {
     })
   })
 
-  test('模块状态注册表包含创造模式且标记为可选', () => {
-    const status = getFunctionalModuleStatuses(createRoot()).find((item) => item.name === 'dsh')
-
-    expect(status).toMatchObject({
-      name: 'dsh',
-      displayName: '创造模式',
-      required: false,
-    })
+  test('手动下载列表不包含启动时管理的 DSH 或旧 Agent、专业模式组件', () => {
+    const names = getFunctionalModuleStatuses(createRoot()).map(s => s.name)
+    for (const old of ['dsh','pi-worker','pi-web-extension','codex-cli']) expect(names).not.toContain(old)
   })
 
   test('模块状态注册表包含 Agent QQ 邮箱 CLI 且标记为可选', () => {
@@ -311,15 +303,7 @@ describe('COS 功能模块统一管理', () => {
     })
   })
 
-  test('模块状态注册表包含专业模式且标记为可选', () => {
-    const status = getFunctionalModuleStatuses(createRoot()).find((item) => item.name === 'codex-cli')
 
-    expect(status).toMatchObject({
-      name: 'codex-cli',
-      displayName: '专业模式',
-      required: false,
-    })
-  })
 })
 
 
@@ -342,7 +326,6 @@ describe('功能模块版本顺序与防自动降级', () => {
     const f = await fixture('0.2.1-rc.5', '0.1.3')
     const checked = await checkFunctionalModule('officecli', f.options)
     expect(checked.updateAvailable).toBe(false)
-    expect(shouldInstallDshModule(checked)).toBe(false)
     const installed = await installFunctionalModule({ name: 'officecli' }, f.options)
     expect(installed.version).toBe('0.2.1-rc.5')
     expect(readFileSync(installed.path!, 'utf8')).toBe(f.current)
