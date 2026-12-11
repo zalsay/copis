@@ -924,6 +924,7 @@ var CREATION_UI_CSS = `
     font-size: 10px;
     font-weight: 600;
     vertical-align: middle;
+    transform: translateY(-2px);
   }
 
   .copis-rail-menu-section {
