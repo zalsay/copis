@@ -10,6 +10,7 @@
   ],
   "scripts": {
     "dev": "bun run --filter='@copis/electron' dev",
+    "dev:bot": "bun run --filter='@copis/electron' dev:bot",
     "electron:dev": "bun run --filter='@copis/electron' dev",
     "electron:build": "bun run --filter='@copis/electron' build",
     "electron:start": "bun run --filter='@copis/electron' start",

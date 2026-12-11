@@ -53,7 +53,7 @@ import { copyFileSync, existsSync } from 'node:fs'
 
 const home = homedir()
 const targetProfileDirs = [
-  join(home, '.copis', 'dsh', 'profiles', 'copis', 'plugins', 'copis-creation-web'),
+  ...(process.env.COPIS_BOT_MODE === '1' ? [] : [join(home, '.copis', 'dsh', 'profiles', 'copis', 'plugins', 'copis-creation-web')]),
   join(home, '.copis-dev', 'dsh', 'profiles', 'copis', 'plugins', 'copis-creation-web'),
 ]
 

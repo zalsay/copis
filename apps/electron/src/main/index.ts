@@ -60,6 +60,8 @@ function registerProtocolsAndHandlers(): void {
     const fileArg = argv.find(isMigrationFilePath)
     if (fileArg) {
       handleMigrationFileOpen(fileArg)
+    } else if (argv.includes('--bot') && app.isReady()) {
+      void activateBotMode()
     }
   })
 }
@@ -113,6 +115,7 @@ import { stopAllBrowserWorkflowRecordings } from './lib/browser-workflow-service
 import { stopAllBrowserWorkflowRuns } from './lib/browser-workflow-runner'
 import { startAgentToolsWatcher, stopAgentToolsWatcher } from './lib/agent-tools-watcher'
 import { getIsQuitting, setQuitting } from './lib/app-lifecycle'
+import { focusBotMode, openBotMode, stopBotMode } from './lib/bot-mode'
 import {
   registerBridge,
   stopAllBridges,
@@ -246,6 +249,7 @@ async function recoverEnabledDingTalkBots(): Promise<void> {
   }
 }
 
+let launchBotAtStartup = process.env.COPIS_BOT_MODE === '1' || process.argv.includes('--bot')
 let mainWindow: BrowserWindow | null = null
 let startupWindow: BrowserWindow | null = null
 let mainWindowContentStarted = false
@@ -316,8 +320,14 @@ function showAndFocusMainWindow(): void {
     app.show()
   }
 
+  if (focusBotMode()) return
+
   if (!mainWindow || mainWindow.isDestroyed()) {
     createWindow()
+    return
+  }
+  if (!mainWindowContentStarted) {
+    loadMainWindowContent(mainWindow)
     return
   }
   ensureWindowOnScreen(mainWindow)
@@ -410,7 +420,7 @@ function createWindow(): void {
 
   // 窗口就绪后，按保存的状态决定是否最大化
   mainWindow.once('ready-to-show', () => {
-    if (getIsQuitting()) return
+    if (getIsQuitting() || launchBotAtStartup) return
     // Windows 在原地升级后可能沿用旧的任务栏图标缓存。窗口就绪时重新设置
     // NativeImage，确保任务栏按钮获得当前版本的 HICON，而不是空白占位图标。
     if (process.platform === 'win32' && appIcon?.isEmpty() === false) {
@@ -498,7 +508,7 @@ function createWindow(): void {
     mainWindow = null
   })
 
-  loadMainWindowContent(mainWindow)
+  if (!launchBotAtStartup) loadMainWindowContent(mainWindow)
 }
 
 function createStartupWindow(): BrowserWindow {
@@ -633,7 +643,7 @@ async function bootstrap(): Promise<void> {
 
   // Register IPC handlers
   ipcRegistrationStarted = true
-  registerIpcHandlers()
+  registerIpcHandlers(activateBotMode)
   // 注册 DSH Cordis 创造模式内嵌 Web Session 请求头拦截器
   safeRun('registerDshCordisWebSessionHeaders', registerDshCordisWebSessionHeaders)
 
@@ -713,6 +723,22 @@ async function bootstrap(): Promise<void> {
     })
   }
 
+  if (launchBotAtStartup) await activateBotMode()
+}
+
+async function activateBotMode(): Promise<void> {
+  try {
+    await openBotMode(mainWindow, showAndFocusMainWindow)
+  } catch (error) {
+    if (getIsQuitting()) return
+    dialog.showErrorBox('无法打开 Bot 模式', error instanceof Error ? error.message : String(error))
+  } finally {
+    if (launchBotAtStartup) {
+      launchBotAtStartup = false
+      startupWindow?.destroy()
+      if (!focusBotMode()) showAndFocusMainWindow()
+    }
+  }
 }
 
 /** 同步启动钩子隔离：单点失败仅记录日志，不阻断启动链。 */
@@ -750,9 +776,10 @@ function handleBootstrapFailure(err: unknown): void {
   }
 
   try {
+    launchBotAtStartup = false
     if (!ipcRegistrationStarted) {
       ipcRegistrationStarted = true
-      registerIpcHandlers()
+      registerIpcHandlers(activateBotMode)
     }
     if (mainWindow && !mainWindow.isDestroyed()) {
       loadMainWindowContent(mainWindow)
@@ -791,6 +818,7 @@ app.on('before-quit', (event) => {
           await stopSharedRoomExecutorService()
         } catch { console.warn('[退出] 共享群执行器清理失败') }
         try {
+          await stopBotMode()
           await stopAllAgents()
         } finally {
           await stopHttpApiServer()

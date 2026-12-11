@@ -154,6 +154,19 @@ test('群聊协作在工作区下方独立显示，折叠与旧固定配置都�
   expect(navigate).toHaveBeenCalledTimes(1)
 })
 
+test('Given DSH 侧栏 When 点击 Bot 模式 Then 请求 Electron 打开整窗 Bot 界面', async () => {
+  const navigate = mock((_view: string, _tab?: string) => {})
+  Object.assign(window.copisBridge!, { navigate })
+  await act(async () => root!.render(<>
+    <div className="regionArea" />
+    <div className="hHd-Xa_footArea"><CreationSidebarNavigation wide /></div>
+  </>))
+  const entry = sidebar.querySelector<HTMLButtonElement>('[aria-label="Bot 模式"]')!
+  navigate.mockClear()
+  await act(async () => entry.click())
+  expect(navigate.mock.calls).toEqual([['bot-mode']])
+})
+
 test('RC2 将工作区嵌套在滚动容器时，Copis 菜单仍在其前，卸载时不留节点', async () => {
   await act(async () => root!.render(<>
     <div className="hHd-Xa_scrollArea"><div className="regionArea" /></div>
@@ -217,7 +230,7 @@ test('Given RC2 抽屉仍报告宽栏 When 点击 Copis 功能后原生布局收
     frame.removeAttribute('data-sidebar-collapsed')
     column.removeAttribute('inert')
   })
-  const ctx = { layout: { toggleSidebar } } as NonNullable<Parameters<typeof CreationSidebarNavigation>[0]['ctx']>
+  const ctx = { layout: { toggleSidebar } } as unknown as NonNullable<Parameters<typeof CreationSidebarNavigation>[0]['ctx']>
   await act(async () => root!.render(<><CreationSidebarNavigation wide ctx={ctx} /><div className="regionArea">工作区</div></>))
   await act(async () => sidebar.querySelector<HTMLButtonElement>('[data-copis-menu-id="schedule"]')!.click())
   expect(toggleSidebar).not.toHaveBeenCalled()

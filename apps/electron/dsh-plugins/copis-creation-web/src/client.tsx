@@ -1,6 +1,7 @@
 import { DEFAULT_DSH_PINNED_MENU_IDS, DSH_WEB_PAGE_DRAFT_LIMIT, isDshExpandedSidebarWidth } from '@copis/shared/types/dsh'
 import {
   BookOpen,
+  Bot,
   Brain,
   CalendarClock,
   ChevronDown,
@@ -132,6 +133,7 @@ declare global {
       navigate?: (view: string, tab?: string) => void
       openSearch?: () => void
       openSettings?: () => void
+      reportSidebarInfo?: (info: { width: number; wide?: boolean; collapsed?: boolean }) => void
       bindBrowserTool?: (requestId: string, sessionId: string) => Promise<boolean>
       getPinnedMenuItems?: () => Promise<string[]>
       setPinnedMenuItems?: (ids: string[]) => Promise<void>
@@ -1455,10 +1457,19 @@ export function CreationSidebarNavigation(props: {
       </button>
     </div>
   )
-  const groupEntry = <SharedRoomSection wide={wide} active={activeView==='group-chat'} directory={requestRoomDirectory}
-    open={tab=>selectItem({...WORKSPACE_GROUP_CHAT,tab})}/>
+  const workspaceEntries = <>
+    <SharedRoomSection wide={wide} active={activeView==='group-chat'} directory={requestRoomDirectory}
+      open={tab=>selectItem({...WORKSPACE_GROUP_CHAT,tab})}/>
+    <button type="button" className={itemClass} aria-label="Bot 模式" title={wide ? undefined : 'Bot 模式'}
+      onClick={() => {
+        if (window.copisBridge?.navigate) window.copisBridge.navigate('bot-mode')
+        else window.postMessage({ type: 'COPIS_NAVIGATE', view: 'bot-mode' }, '*')
+      }}>
+      <Bot size={wide ? 16 : 18} strokeWidth={1.8} />{wide && <span>Bot 模式</span>}
+    </button>
+  </>
   return <><span ref={rootRef} hidden />{menuHost ? createPortal(menu, menuHost.before) : menu}
-    {menuHost ? createPortal(groupEntry, menuHost.after) : groupEntry}</>
+    {menuHost ? createPortal(workspaceEntries, menuHost.after) : workspaceEntries}</>
 }
 
 interface CopisSearchItem {

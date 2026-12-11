@@ -8,6 +8,9 @@
  */
 import { execSync } from 'child_process'
 
+// Bot 开发模式让端口冲突直接报错，避免停止其他 worktree 的应用。
+if (process.env.COPIS_BOT_MODE === '1') process.exit(0)
+
 const isWin = process.platform === 'win32'
 const killVite = process.argv.includes('--vite')
 /** 与 vite.config.ts 的 server.port 保持一致 */

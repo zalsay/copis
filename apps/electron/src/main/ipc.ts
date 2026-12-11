@@ -71,7 +71,7 @@ import { registerCodexIpcHandlers } from './ipc/codex.ipc'
  */
 export { resolveAppIconPath } from './lib/app-icon-path'
 
-export function registerIpcHandlers(): void {
+export function registerIpcHandlers(onOpenBotMode?: () => void): void {
   console.log('[IPC] 正在注册 IPC 处理器...')
 
   // ===== 内嵌 Chromium 网页页签 =====
@@ -182,7 +182,7 @@ export function registerIpcHandlers(): void {
 
   registerTradingIpcHandlers()
 
-  registerDshIpcHandlers()
+  registerDshIpcHandlers(onOpenBotMode)
 
   registerDshGroupChatIpcHandlers()
 

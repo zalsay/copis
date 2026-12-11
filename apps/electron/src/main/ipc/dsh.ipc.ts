@@ -21,7 +21,7 @@ function requireDshMediaSender(event: IpcMainInvokeEvent): void {
   if (!isDshMainFrame(event)) throw new Error('媒体预览仅允许当前创造模式主页面访问')
 }
 
-export function registerDshIpcHandlers(): void {
+export function registerDshIpcHandlers(onOpenBotMode?: () => void): void {
   ipcMain.handle(
     DSH_CORDIS_IPC_CHANNELS.GET_STATUS,
     () => {
@@ -148,6 +148,10 @@ export function registerDshIpcHandlers(): void {
   ipcMain.on(
     DSH_CORDIS_IPC_CHANNELS.CLIENT_EVENT,
     (event, clientEvent: DshClientEvent) => {
+      if (clientEvent?.type === 'COPIS_NAVIGATE' && clientEvent.view === 'bot-mode') {
+        if (isDshMainFrame(event)) onOpenBotMode?.()
+        return
+      }
       if (clientEvent?.type === 'COPIS_NAVIGATE' && clientEvent.view === 'group-chat' && !isDshMainFrame(event)) return
       if (clientEvent?.type === 'COPIS_DSH_SESSION_COMPLETED' || clientEvent?.type === 'COPIS_DSH_SESSION_VIEWED') {
         if (!isDshMainFrame(event) || typeof clientEvent.sessionId !== 'string' || !clientEvent.sessionId.trim() || clientEvent.sessionId.length > 256) return

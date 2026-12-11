@@ -1,0 +1,44 @@
+import { $ } from 'bun'
+import { createHash } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+
+const revision = '5af851bb634f97f6db3c12bc08d0bd68204ec292'
+const archiveDigest = 'ad45124dd7a66f74b61f8bcf2640c550d8fb77555768c9cb235a8e32ee4d3a61'
+const electronDir = resolve(import.meta.dir, '..')
+const output = join(electronDir, 'dist', 'bot-runtime')
+const patch = join(electronDir, 'bot-mode', 'ds-bot-team.patch')
+const route = join(electronDir, 'bot-mode', 'team-settings.mjs')
+const stamp = createHash('sha256').update(revision).update(readFileSync(patch)).update(readFileSync(route)).digest('hex')
+const stampPath = join(output, '.copis-build')
+const indexPath = join(output, 'app', 'ui', 'dist', 'index.html')
+
+if (existsSync(indexPath) && existsSync(stampPath) && readFileSync(stampPath, 'utf8') === stamp) {
+  console.log('[Bot] DS-Bot 开发运行时已就绪')
+} else {
+  mkdirSync(join(electronDir, 'dist'), { recursive: true })
+  const staging = mkdtempSync(join(electronDir, 'dist', 'bot-build-'))
+  try {
+    const archive = join(staging, 'source.tar.gz')
+    const res = await fetch(`https://codeload.github.com/Fei-Craft/DS-Bot/tar.gz/${revision}`)
+    if (!res.ok) throw new Error(`DS-Bot 源码下载失败（HTTP ${res.status}）`)
+    const bytes = Buffer.from(await res.arrayBuffer())
+    if (createHash('sha256').update(bytes).digest('hex') !== archiveDigest) {
+      throw new Error('DS-Bot 源码归档校验失败')
+    }
+    writeFileSync(archive, bytes)
+    await $`tar -xzf ${archive} --strip-components=1 -C ${staging}`
+    rmSync(archive)
+    await $`git apply ${patch}`.cwd(staging)
+      .env({ ...process.env, GIT_CEILING_DIRECTORIES: join(electronDir, 'dist') })
+    copyFileSync(route, join(staging, 'ds-bot', 'src', 'client', 'copis-team-settings.mjs'))
+    await $`npm ci --no-audit --no-fund`.cwd(join(staging, 'app'))
+      .env({ ...process.env, ELECTRON_SKIP_BINARY_DOWNLOAD: '1' })
+    await $`npm run build`.cwd(join(staging, 'app'))
+    writeFileSync(join(staging, '.copis-build'), stamp)
+    rmSync(output, { recursive: true, force: true })
+    renameSync(staging, output)
+  } finally {
+    rmSync(staging, { recursive: true, force: true })
+  }
+}

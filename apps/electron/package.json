@@ -11,6 +11,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun run scripts/dev-kill.ts --vite && concurrently -k -n vite,electron -c blue,green \"bun run dev:vite\" \"bun run dev:electron\"",
+    "dev:bot": "bun run build:bot-mode && COPIS_BOT_MODE=1 bun run dev",
     "dev:split": "bash scripts/dev-split.sh",
     "dev:vite": "vite dev",
     "dev:kill": "bun run scripts/dev-kill.ts",
@@ -19,6 +20,7 @@
     "build:preload": "esbuild src/preload/index.ts --bundle --platform=node --format=cjs --outfile=dist/preload.cjs --external:electron",
     "build:web-javascript-prompt-preload": "esbuild src/preload/web-javascript-prompt.ts --bundle --platform=node --format=cjs --outfile=dist/web-javascript-prompt-preload.cjs --external:electron",
     "build:dsh-bridge-preload": "esbuild src/preload/dsh-bridge-preload.ts --bundle --platform=node --format=cjs --outfile=dist/dsh-bridge-preload.cjs --external:electron",
+    "build:bot-mode": "bun run scripts/prepare-bot-runtime.ts",
     "build:dsh-creation-web": "bun run dsh-plugins/copis-creation-web/build.mjs",
     "build:agent-rpc-worker": "esbuild src/main/pi-rpc-worker.ts --bundle --platform=node --format=cjs --outfile=dist/pi-rpc-worker.cjs --external:electron --external:undici --external:@earendil-works/pi-coding-agent --external:@earendil-works/pi-agent-core --external:@earendil-works/pi-ai",
     "watch:main": "bun scripts/build-main.ts --watch",
