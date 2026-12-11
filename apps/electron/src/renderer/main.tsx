@@ -36,7 +36,6 @@ import {
   agentModelIdAtom,
   agentRuntimeAtom,
   agentWorkspacesAtom,
-  agentSessionsAtom,
   currentAgentWorkspaceIdAtom,
   currentAgentSessionIdAtom,
   workspaceCapabilitiesVersionAtom,
@@ -57,8 +56,6 @@ import {
 } from './atoms/working-model-catalog-atoms'
 import { workingPaymentRefreshAtom } from './atoms/working-payment-atoms'
 import { updateStatusAtom, initializeUpdater } from './atoms/updater'
-import { automationsAtom } from './atoms/automation-atoms'
-import { calendarEventsAtom, planningTagsAtom, todoPlanningGroupsAtom, todosAtom } from './atoms/planning-atoms'
 import {
   notificationsEnabledAtom,
   notificationSoundEnabledAtom,
@@ -121,7 +118,6 @@ import { TabSwitcher } from './components/tabs/TabSwitcher'
 import { getEnabledAgentChannelIds } from './lib/agent-channel-selection'
 import { WindowControls } from './components/WindowControls'
 import { CopisLogo } from './lib/model-logo'
-import { initShortcutRegistry, updateShortcutOverrides } from './lib/shortcut-registry'
 import { installHttpApiBridge } from './lib/http-api-bridge'
 import './styles/globals.css'
 import 'katex/dist/katex.min.css'
@@ -130,12 +126,11 @@ import 'katex/dist/katex.min.css'
 const isQuickTaskWindow = new URLSearchParams(window.location.search).get('window') === 'quick-task'
 const isVoiceDictationIndicatorWindow = new URLSearchParams(window.location.search).get('window') === 'voice-dictation-indicator'
 const isDetachedPreviewWindow = new URLSearchParams(window.location.search).get('window') === 'detached-preview'
-const isPlanningWindow = new URLSearchParams(window.location.search).get('window') === 'planning'
 const isWebBookmarksWindow = new URLSearchParams(window.location.search).get('window') === 'web-bookmarks'
 const isWebJavascriptPromptWindow = new URLSearchParams(window.location.search).get('window') === 'web-javascript-prompt'
 // 普通浏览器没有 Electron Preload，改用本地 HTTP API 兼容层；专用 prompt 入口不安装完整桥接。
 if (!isWebJavascriptPromptWindow) installHttpApiBridge()
-const isMainWindow = !isQuickTaskWindow && !isVoiceDictationIndicatorWindow && !isDetachedPreviewWindow && !isPlanningWindow && !isWebBookmarksWindow && !isWebJavascriptPromptWindow
+const isMainWindow = !isQuickTaskWindow && !isVoiceDictationIndicatorWindow && !isDetachedPreviewWindow && !isWebBookmarksWindow && !isWebJavascriptPromptWindow
 
 type WorkingDefaultModelSettings = {
   agentChannelId?: string
@@ -167,8 +162,8 @@ function resolveWorkingDefaultModel(
     : { channelId: COPIS_WORKING_DEEPSEEK_CHANNEL_ID, modelId: COPIS_WORKING_DEEPSEEK_FAST_MODEL_ID }
 }
 
-// 主窗口和独立规划窗口均由内部面板管理滚动，避免页面本身出现第二层滚动。
-if (isMainWindow || isPlanningWindow) {
+// 主窗口由内部面板管理滚动，避免页面出现第二层滚动。
+if (isMainWindow) {
   document.documentElement.classList.add('copis-main-window')
 }
 
@@ -620,100 +615,6 @@ function UpdaterInitializer(): null {
       unstyled: true,
     })
   }, [updateStatus])
-
-  return null
-}
-
-/**
- * 定时任务初始化组件
- *
- * 加载全部定时任务，并订阅主进程的变更事件（运行完成/状态变化）刷新列表。
- */
-function PlanningShortcutInitializer(): null {
-  useEffect(() => {
-    initShortcutRegistry()
-    void window.electronAPI.getSettings().then((settings) => {
-      updateShortcutOverrides(settings.shortcutOverrides ?? {})
-    }).catch((error) => {
-      console.error('[任务/日程] 加载快捷键设置失败:', error)
-    })
-  }, [])
-  return null
-}
-
-function PlanningInitializer(): null {
-  const setTodos = useSetAtom(todosAtom)
-  const setCalendarEvents = useSetAtom(calendarEventsAtom)
-  const setTodoGroups = useSetAtom(todoPlanningGroupsAtom)
-  const setTags = useSetAtom(planningTagsAtom)
-
-  useEffect(() => {
-    let disposed = false
-    const latestRequest = { todos: 0, calendarEvents: 0, todoGroups: 0, tags: 0 }
-    const loadTodos = (): void => {
-      const requestId = ++latestRequest.todos
-      void window.electronAPI.listTodos().then((todos) => {
-        if (!disposed && requestId === latestRequest.todos) setTodos(todos)
-      }).catch((error: unknown) => console.error('[任务/日程] 加载 Todo 失败:', error))
-    }
-    const loadCalendarEvents = (): void => {
-      const requestId = ++latestRequest.calendarEvents
-      void window.electronAPI.listCalendarEvents().then((events) => {
-        if (!disposed && requestId === latestRequest.calendarEvents) setCalendarEvents(events)
-      }).catch((error: unknown) => console.error('[任务/日程] 加载日程失败:', error))
-    }
-    const loadTodoGroups = (): void => {
-      const requestId = ++latestRequest.todoGroups
-      void window.electronAPI.listPlanningGroups('todo').then((groups) => {
-        if (!disposed && requestId === latestRequest.todoGroups) setTodoGroups(groups)
-      }).catch((error: unknown) => console.error('[任务/日程] 加载 Todo 分组失败:', error))
-    }
-    const loadTags = (): void => {
-      const requestId = ++latestRequest.tags
-      void window.electronAPI.listPlanningTags().then((tags) => {
-        if (!disposed && requestId === latestRequest.tags) setTags(tags)
-      }).catch((error: unknown) => console.error('[任务/日程] 加载标签失败:', error))
-    }
-    const load = (resources?: string[]): void => {
-      const includes = (resource: string): boolean => resources === undefined || resources.includes(resource)
-      if (includes('todos')) loadTodos()
-      if (includes('calendar_events')) loadCalendarEvents()
-      if (includes('todo_groups')) loadTodoGroups()
-      if (includes('tags')) loadTags()
-    }
-    load()
-    const unsubscribe = window.electronAPI.onPlanningChanged((change) => load(change.resources))
-    return () => { disposed = true; unsubscribe() }
-  }, [setCalendarEvents, setTags, setTodoGroups, setTodos])
-
-  return null
-}
-
-function AutomationInitializer(): null {
-  const setAutomations = useSetAtom(automationsAtom)
-  const setAgentSessions = useSetAtom(agentSessionsAtom)
-
-  useEffect(() => {
-    let disposed = false
-    const load = (): void => {
-      if (disposed) return
-      window.electronAPI.listAutomations().then(setAutomations).catch(console.error)
-      window.electronAPI.listAgentSessions().then(setAgentSessions).catch(console.error)
-    }
-
-    // 等待系统核心服务就绪后再拉取定时任务，避免窗口创建早于 Rust API 健康检查。
-    void window.electronAPI.ensureRequiredFunctionalModules()
-      .catch((error: unknown) => {
-        console.error('[自动化] 等待系统核心服务失败:', error)
-      })
-      .finally(() => { load() })
-
-    const unsub = window.electronAPI.onAutomationChanged(load)
-    return () => {
-      disposed = true
-      unsub()
-    }
-  }, [setAutomations, setAgentSessions])
 
   return null
 }
@@ -1194,21 +1095,6 @@ if (isQuickTaskWindow) {
       </React.StrictMode>
     )
   })
-} else if (isPlanningWindow) {
-  import('./components/planning/PlanningWindowApp').then(({ PlanningWindowApp }) => {
-    ReactDOM.createRoot(document.getElementById('root')!).render(
-      <React.StrictMode>
-        <ThemeInitializer />
-        <AgentSettingsInitializer />
-        <ProfessionalModeInitializer />
-        <PlanningShortcutInitializer />
-        <AutomationInitializer />
-        <PlanningInitializer />
-        <PlanningWindowApp />
-        <Toaster position="bottom-right" />
-      </React.StrictMode>
-    )
-  })
 } else if (isWebBookmarksWindow) {
   import('./components/web-browser/WebBookmarksWindowApp').then(({ WebBookmarksWindowApp }) => {
     ReactDOM.createRoot(document.getElementById('root')!).render(
@@ -1239,8 +1125,6 @@ if (isQuickTaskWindow) {
       <AgentListenersInitializer />
       <AgentToolInitializer />
       <UpdaterInitializer />
-      <AutomationInitializer />
-      <PlanningInitializer />
       <FeishuInitializer />
       <DingTalkInitializer />
       <WebSyncInitializer />

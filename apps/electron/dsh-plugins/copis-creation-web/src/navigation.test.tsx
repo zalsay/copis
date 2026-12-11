@@ -70,14 +70,14 @@ test('Given 会话页启动或重载 When 就绪后重投未确认命令 Then �
   expect(switchMode).not.toHaveBeenCalled()
 })
 
-test('Given DSH 侧栏 When 展开或折叠 Then 三个 Copis 入口按顺序平级显示且没有分组标题', async () => {
+test('Given DSH 侧栏 When 展开或折叠 Then 我的助理在知识库上方且 Copis 入口平级显示且没有分组标题', async () => {
   const openSettings = mock(() => {})
   Object.assign(window.copisBridge!, { openSettings })
   for (const wide of [true, false]) {
     await renderSidebar(wide)
     const menu = sidebar.querySelector('[data-copis-placement="before-workspaces"]')!
     expect(Array.from(menu.children, el => [el.tagName, el.getAttribute('aria-label')])).toEqual([
-      ['BUTTON', '知识库'], ['BUTTON', '我的投资'], ['BUTTON', 'Copis 设置'],
+      ['BUTTON', '我的助理'], ['BUTTON', '知识库'], ['BUTTON', '我的投资'], ['BUTTON', 'Copis 设置'],
     ])
     expect(menu.getAttribute('aria-label')).not.toBe('Copis功能')
     expect(menu.querySelector('button[aria-expanded]')).toBeNull()
@@ -104,14 +104,14 @@ test('群聊协作在工作区下方独立显示，折叠与旧固定配置都�
   expect(navigate).toHaveBeenCalledTimes(1)
 })
 
-test('Given DSH 侧栏 When 点击 Bot 模式 Then 请求 Electron 打开整窗 Bot 界面', async () => {
+test('Given DSH 侧栏 When 点击我的助理 Then 请求 Electron 打开整窗 Bot 界面', async () => {
   const navigate = mock((_view: string, _tab?: string) => {})
   Object.assign(window.copisBridge!, { navigate })
   await act(async () => root!.render(<>
     <div className="regionArea" />
     <div className="hHd-Xa_footArea"><CreationSidebarNavigation wide /></div>
   </>))
-  const entry = sidebar.querySelector<HTMLButtonElement>('[aria-label="Bot 模式"]')!
+  const entry = sidebar.querySelector<HTMLButtonElement>('[aria-label="我的助理"]')!
   navigate.mockClear()
   await act(async () => entry.click())
   expect(navigate.mock.calls).toEqual([['bot-mode']])

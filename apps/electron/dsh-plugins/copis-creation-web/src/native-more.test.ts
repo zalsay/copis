@@ -198,10 +198,10 @@ test.skipIf(process.platform === 'linux' && !process.env.DISPLAY)(
           expect(layout.sameLine).toBe(true)
         }
         expect(result.groupBelowWorkspaces, '群聊应独立位于工作区下方，不落入网格留白列').toBe(true)
-        expect(result.menuItems).toHaveLength(3)
+        expect(result.menuItems).toHaveLength(4)
         const [firstItem, ...otherItems] = result.menuItems
         expect(firstItem.iconWidth).toBeGreaterThan(0)
-        for (const item of otherItems) expect(item, '三项菜单的按钮、图标及文字应对齐').toEqual(firstItem)
+        for (const item of otherItems) expect(item, 'Copis 菜单的按钮、图标及文字应对齐').toEqual(firstItem)
         if (result.wide) {
           expect(result.menuFitsWorkspace, '菜单应占用工作区内容列且不能与工作区重叠').toBe(true)
           expect(firstItem.font).toBe('14px')

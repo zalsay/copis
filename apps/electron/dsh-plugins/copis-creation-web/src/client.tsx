@@ -1080,6 +1080,13 @@ export function CreationSidebarNavigation(props: {
 
   const menu = (
     <div className={wide ? 'copis-menu-section' : 'copis-rail-menu-section'} data-copis-placement="before-workspaces" role="group" aria-label="Copis">
+      <button type="button" className={itemClass} aria-label="我的助理" title={wide ? undefined : '我的助理'}
+        onClick={() => {
+          if (window.copisBridge?.navigate) window.copisBridge.navigate('bot-mode')
+          else window.postMessage({ type: 'COPIS_NAVIGATE', view: 'bot-mode' }, '*')
+        }}>
+        <Bot size={wide ? 16 : 18} strokeWidth={1.8} aria-hidden="true" />{wide && <span>我的助理</span>}
+      </button>
       {SIDEBAR_MENU_ITEMS.map(renderMenuItem)}
       <button type="button" className={`${itemClass} copis-settings-entry`} aria-label="Copis 设置" title={wide ? undefined : 'Copis 设置'}
         onClick={() => sendNavigation('settings')}>
@@ -1087,19 +1094,10 @@ export function CreationSidebarNavigation(props: {
       </button>
     </div>
   )
-  const workspaceEntries = <>
-    <SharedRoomSection wide={wide} active={activeView==='group-chat'} directory={requestRoomDirectory}
-      open={tab=>selectItem({...WORKSPACE_GROUP_CHAT,tab})}/>
-    <button type="button" className={itemClass} aria-label="Bot 模式" title={wide ? undefined : 'Bot 模式'}
-      onClick={() => {
-        if (window.copisBridge?.navigate) window.copisBridge.navigate('bot-mode')
-        else window.postMessage({ type: 'COPIS_NAVIGATE', view: 'bot-mode' }, '*')
-      }}>
-      <Bot size={wide ? 16 : 18} strokeWidth={1.8} />{wide && <span>Bot 模式</span>}
-    </button>
-  </>
+  const groupEntry = <SharedRoomSection wide={wide} active={activeView==='group-chat'} directory={requestRoomDirectory}
+    open={tab=>selectItem({...WORKSPACE_GROUP_CHAT,tab})}/>
   return <><span ref={rootRef} hidden />{menuHost ? createPortal(menu, menuHost.before) : menu}
-    {menuHost ? createPortal(workspaceEntries, menuHost.after) : workspaceEntries}</>
+    {menuHost ? createPortal(groupEntry, menuHost.after) : groupEntry}</>
 }
 
 /** 宿主新建会话握手，不接管 DSH 自带搜索。 */

@@ -1662,6 +1662,28 @@ function CreationSidebarNavigation(props) {
     role: "group",
     "aria-label": "Copis",
     children: [
+      /* @__PURE__ */ jsx_runtime3.jsxs("button", {
+        type: "button",
+        className: itemClass,
+        "aria-label": "我的助理",
+        title: wide ? undefined : "我的助理",
+        onClick: () => {
+          if (window.copisBridge?.navigate)
+            window.copisBridge.navigate("bot-mode");
+          else
+            window.postMessage({ type: "COPIS_NAVIGATE", view: "bot-mode" }, "*");
+        },
+        children: [
+          /* @__PURE__ */ jsx_runtime3.jsx(Bot, {
+            size: wide ? 16 : 18,
+            strokeWidth: 1.8,
+            "aria-hidden": "true"
+          }),
+          wide && /* @__PURE__ */ jsx_runtime3.jsx("span", {
+            children: "我的助理"
+          })
+        ]
+      }),
       SIDEBAR_MENU_ITEMS.map(renderMenuItem),
       /* @__PURE__ */ jsx_runtime3.jsxs("button", {
         type: "button",
@@ -1681,36 +1703,11 @@ function CreationSidebarNavigation(props) {
       })
     ]
   });
-  const workspaceEntries = /* @__PURE__ */ jsx_runtime3.jsxs(jsx_runtime3.Fragment, {
-    children: [
-      /* @__PURE__ */ jsx_runtime3.jsx(SharedRoomSection, {
-        wide,
-        active: activeView === "group-chat",
-        directory: requestRoomDirectory,
-        open: (tab) => selectItem({ ...WORKSPACE_GROUP_CHAT, tab })
-      }),
-      /* @__PURE__ */ jsx_runtime3.jsxs("button", {
-        type: "button",
-        className: itemClass,
-        "aria-label": "Bot 模式",
-        title: wide ? undefined : "Bot 模式",
-        onClick: () => {
-          if (window.copisBridge?.navigate)
-            window.copisBridge.navigate("bot-mode");
-          else
-            window.postMessage({ type: "COPIS_NAVIGATE", view: "bot-mode" }, "*");
-        },
-        children: [
-          /* @__PURE__ */ jsx_runtime3.jsx(Bot, {
-            size: wide ? 16 : 18,
-            strokeWidth: 1.8
-          }),
-          wide && /* @__PURE__ */ jsx_runtime3.jsx("span", {
-            children: "Bot 模式"
-          })
-        ]
-      })
-    ]
+  const groupEntry = /* @__PURE__ */ jsx_runtime3.jsx(SharedRoomSection, {
+    wide,
+    active: activeView === "group-chat",
+    directory: requestRoomDirectory,
+    open: (tab) => selectItem({ ...WORKSPACE_GROUP_CHAT, tab })
   });
   return /* @__PURE__ */ jsx_runtime3.jsxs(jsx_runtime3.Fragment, {
     children: [
@@ -1719,7 +1716,7 @@ function CreationSidebarNavigation(props) {
         hidden: true
       }),
       menuHost ? import_react_dom.createPortal(menu, menuHost.before) : menu,
-      menuHost ? import_react_dom.createPortal(workspaceEntries, menuHost.after) : workspaceEntries
+      menuHost ? import_react_dom.createPortal(groupEntry, menuHost.after) : groupEntry
     ]
   });
 }

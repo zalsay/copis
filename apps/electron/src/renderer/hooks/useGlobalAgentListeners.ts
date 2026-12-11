@@ -654,8 +654,9 @@ export function useGlobalAgentListeners(): void {
       }
     }
 
-    // ===== 0. 初始化：从持久化 meta 恢复 stoppedByUser 状态 =====
+    // ===== 0. 初始化：加载会话列表并恢复手动停止状态 =====
     window.electronAPI.listAgentSessions().then((sessions) => {
+      store.set(agentSessionsAtom, (prev) => mergeFetchedAgentSessions(prev, sessions))
       const stoppedIds = new Set<string>(
         sessions.filter((s) => s.stoppedByUser).map((s) => s.id)
       )

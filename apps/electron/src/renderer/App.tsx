@@ -8,7 +8,6 @@ import { TooltipProvider } from './components/ui/tooltip'
 import { ShortcutGuideDialog } from './components/shortcuts/ShortcutGuideDialog'
 import { CopisWorkingLoginDialog } from './components/app-shell/CopisWorkingLoginDialog'
 import { FunctionalModuleUpdateGate } from './components/functional-modules/FunctionalModuleUpdateGate'
-import { PlanningReminderRail } from './components/planning/PlanningReminderRail'
 import { environmentCheckDialogOpenAtom } from './atoms/environment'
 import { workingAuthStateAtom } from './atoms/working-atoms'
 import type { AppShellContextType } from './contexts/AppShellContext'
@@ -83,7 +82,6 @@ export default function App(): React.ReactElement {
       ) : (
         <TooltipProvider delayDuration={200}>
           <AppShell contextValue={contextValue} />
-          <PlanningReminderRail />
           <ShortcutGuideDialog />
           <GlobalEnvironmentCheckDialog />
           <MigrationImportDialog />

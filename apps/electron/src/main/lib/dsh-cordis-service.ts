@@ -413,15 +413,17 @@ export function generateDshSessionCookie(
 /**
  * 从 DSH 运行时主目录读取持久化的 browser-session 签名密钥。
  */
-export function readDshBrowserSessionSecret(dshRootDir = getDshHomeDir()): string | undefined {
+export function readDshBrowserSessionSecret(dshRootDir = getDshHomeDir(), includeFallbacks = true): string | undefined {
   const candidates = [dshRootDir]
-  if (process.env.DSH_HOME && !candidates.includes(process.env.DSH_HOME)) {
-    candidates.push(process.env.DSH_HOME)
-  }
-  if (dshRootDir.includes('.copis-dev')) {
-    candidates.push(dshRootDir.replace('.copis-dev', '.copis'))
-  } else if (dshRootDir.includes('.copis')) {
-    candidates.push(dshRootDir.replace('.copis', '.copis-dev'))
+  if (includeFallbacks) {
+    if (process.env.DSH_HOME && !candidates.includes(process.env.DSH_HOME)) {
+      candidates.push(process.env.DSH_HOME)
+    }
+    if (dshRootDir.includes('.copis-dev')) {
+      candidates.push(dshRootDir.replace('.copis-dev', '.copis'))
+    } else if (dshRootDir.includes('.copis')) {
+      candidates.push(dshRootDir.replace('.copis', '.copis-dev'))
+    }
   }
 
   for (const root of candidates) {

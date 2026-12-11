@@ -746,7 +746,7 @@ async function activateBotMode(): Promise<void> {
     await openBotMode(mainWindow, showAndFocusMainWindow)
   } catch (error) {
     if (getIsQuitting()) return
-    dialog.showErrorBox('无法打开 Bot 模式', error instanceof Error ? error.message : String(error))
+    dialog.showErrorBox('无法打开我的助理', error instanceof Error ? error.message : String(error))
   } finally {
     if (launchBotAtStartup) {
       launchBotAtStartup = false

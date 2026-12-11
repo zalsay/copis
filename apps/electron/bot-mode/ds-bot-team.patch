@@ -203,6 +203,15 @@
  import { clientErrors } from './diagnostics.js'
  import { showsDshRow } from './dsh-offer.js'
  import { quietly } from './diagnostics.js'
+@@ -153,7 +153,7 @@
+     h(BotAvatar, { bot, size: 60, state, main: true }),
+     alert && !active && state !== 'alert' ? h('span', { className: 'bt-dot bt-dot-wait', 'aria-hidden': true }) : null,
+     h('span', { className: 'bt-tile-name' }, bot.name),
+-    bot.role ? h('span', { className: 'bt-chip' }, bot.role) : null))
++    bot.role ? h('span', { className: 'bt-tile-role' }, bot.role) : null))
+   }
+   return h('button', {
+     type: 'button', className: 'bt-row', 'aria-label': label, 'aria-current': active ? 'page' : undefined,
 @@ -1143,12 +1143,19 @@
          h('span', { className: 'bt-rail-sep', 'aria-hidden': true }))
    // The foot stands in for the shell's hidden footer: the account avatar, and on
@@ -257,6 +266,16 @@
    return h(Fragment, null,
      h('button', { ref: button, type: 'button', className: 'bt-account', 'aria-label': t('Account'), 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: toggle },
        h('span', { className: 'bt-you', 'aria-hidden': true }, h(GearIcon))),
+--- a/ds-bot/src/client/styles.js
++++ b/ds-bot/src/client/styles.js
+@@ -79,6 +79,7 @@
+ .bt-tile:hover{background:var(--bt-hover)}
+ .bt-tile[aria-current=page]{background:var(--bt-active)}
+ .bt-tile-name{font-size:13px;line-height:18px;font-weight:500;max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
++.bt-tile-role{font-size:11px;line-height:16px;color:var(--bt-ink-2);white-space:nowrap;max-width:92px;overflow:hidden;text-overflow:ellipsis}
+ .bt-chip{font-size:11px;line-height:16px;padding:1px 7px;border-radius:999px;background:var(--bt-tag-bg);border:.5px solid var(--bt-line);color:var(--bt-ink-2);white-space:nowrap;max-width:92px;overflow:hidden;text-overflow:ellipsis}
+ .bt-row{display:flex;align-items:center;gap:8px;min-height:54px;padding:8px;border:0;border-radius:12px;background:transparent;color:var(--bt-ink);text-align:left;cursor:pointer;width:100%;box-sizing:border-box;font-family:inherit;transition:background-color .12s ease}
+ .bt-row:hover{background:var(--bt-hover)}
 --- a/app/ui/src/app.js
 +++ b/app/ui/src/app.js
 @@ -24,7 +24,6 @@
@@ -450,3 +469,308 @@
  /* Full-window app-shell modals and scrims cover the caption band, so body > :not(#root)
     no-drag would otherwise prevent moving the window while they are open. Keep a top drag
     strip on each layer (or on the scrim child when present, since Chromium collects app-region
+diff --git a/ds-bot/src/host/tools.js b/ds-bot/src/host/tools.js
+--- a/ds-bot/src/host/tools.js
++++ b/ds-bot/src/host/tools.js
+@@ -31,6 +31,7 @@
+ import { viewCardText } from './parts.js'
+ import { checkShownView, showViewDescription, showViewParameters } from 'deep-view/core'
+ import { BUILTIN_PACKS, install as installBuiltinPacks } from './builtin-packs.js'
++import { COPIS_DSH_HISTORY_TOOL, COPIS_DSH_PROJECTS_TOOL, canReadCopisDshHistory, canUseCopisDshProjects, createCopisDshHistoryTool, createCopisDshProjectsTool, resolveCopisDshProject } from './copis-dsh-history-tool.mjs'
+
+ export const output = { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] }
+ export const GROUP_REF = { type: 'string', required: true, description: 'Exact group chat name from list_bots' }
+@@ -195,6 +196,10 @@
+ export function install(rt) {
+   const { ctx, state } = rt
+   installBuiltinPacks(rt)
++  const dshHistoryEnabled = process.env.COPIS_DSH_HISTORY_ENABLED === '1'
++  if (dshHistoryEnabled) {
++    rt.teamTools.push(defineTool(createCopisDshHistoryTool(rt)), defineTool(createCopisDshProjectsTool(rt)))
++  }
+
+   const hasCoordDb = () => rt.coordDb != null && !rt.coordDb.isClosed?.()
+   const writableCoordDb = () => hasCoordDb() && rt.coordDb.readonly !== true && rt.readOnly?.() === undefined
+@@ -1205,6 +1210,9 @@
+       model: { type: 'string', description: 'Model the Bot runs on, as provider/model or a model id. Only when the user names one; otherwise the team default model from DS Bot settings, or the model you run on.' },
+       effort: { type: 'string', description: 'Thinking level for the model, as list_bot_models shows it. Only when the user names one.' },
+       work_dir: WORK_DIR_PARAM,
++      ...(dshHistoryEnabled ? {
++        project_id: { type: 'string', description: 'Copis Creation project ID from copis_dsh_projects. In the Main Bot private chat, use this in place of work_dir to reuse the project folder.' },
++      } : {}),
+       section: SECTION_PARAM,
+       avatar: AVATAR_PARAM,
+     },
+@@ -1216,7 +1224,10 @@
+       if (badRole) return `Could not create the Bot: ${badRole}`
+       try {
+         const avatar = args.avatar ? await readPhoto(args.avatar, exec) : undefined
+-        const workDir = args.work_dir ? await rt.cleanWorkDir(args.work_dir) : undefined
++        const folder = dshHistoryEnabled && args.project_id !== undefined
++          ? await resolveCopisDshProject(rt, args, exec)
++          : args.work_dir
++        const workDir = folder ? await rt.cleanWorkDir(folder) : undefined
+         const name = String(args.name ?? '').trim()
+         await rt.approveFolder(exec, { path: workDir, who: { en: `the new Bot ${name}`, zh: `新 Bot ${name} ` } })
+         const creator = callerBot(exec)
+@@ -1939,7 +1950,7 @@
+   const scopeKeyOf = (id) => {
+     const s = scopeOf(id)
+     const hideTaskTools = s.isTask && !s.preserveTaskPrefix
+-    return `${s.main ? 1 : 0}:${s.main && mainGroupToolsAvailable(id, s) ? 1 : 0}:${s.inRoom ? 1 : 0}:${(s.isGroup || s.hasTaskRoom) ? 1 : 0}:${hideTaskTools ? 1 : 0}:${hideTaskTools && s.hasTaskRoom ? 1 : 0}:${s.hasPacks ? 1 : 0}`
++    return `${s.main ? 1 : 0}:${s.main && mainGroupToolsAvailable(id, s) ? 1 : 0}:${s.inRoom ? 1 : 0}:${(s.isGroup || s.hasTaskRoom) ? 1 : 0}:${hideTaskTools ? 1 : 0}:${hideTaskTools && s.hasTaskRoom ? 1 : 0}:${s.hasPacks ? 1 : 0}:${dshHistoryEnabled && canReadCopisDshHistory(rt, id) ? 1 : 0}`
+   }
+
+   const hiddenTeamToolsFor = (id) => {
+@@ -1947,6 +1958,8 @@
+     if (!rt.isBotSession(id)) return hidden
+     const s = scopeOf(id)
+     hidden.add(RELAY_ONLY_TOOL)
++    if (dshHistoryEnabled && !canReadCopisDshHistory(rt, id)) hidden.add(COPIS_DSH_HISTORY_TOOL)
++    if (dshHistoryEnabled && !canUseCopisDshProjects(rt, id)) hidden.add(COPIS_DSH_PROJECTS_TOOL)
+     if (!s.main) {
+       for (const name of MAIN_ONLY_TOOLS) hidden.add(name)
+       if (!s.inRoom) {
+diff --git a/ds-bot/index.js b/ds-bot/index.js
+--- a/ds-bot/index.js
++++ b/ds-bot/index.js
+@@ -84,6 +84,7 @@
+ import { installBotCodeMode } from './src/host/bot-code-mode.js'
+ import * as deepseekServices from './src/host/deepseek-services.js'
+ import * as mentions from './src/host/mentions.js'
++import { MAIN_ASSISTANT } from './src/shared/copis-assistant-copy.mjs'
+
+ export { COLORS } from './src/host/constants.js'
+ export { defineBotPlugin, defineBrowserProvider } from './src/host/plugins/sdk.js'
+@@ -120,8 +121,8 @@
+     // (steer.js) defer until host-level privacy/secrets wrappers have registered.
+     installed: false,
+     defaults: {
+-      mainName: config.mainName ?? 'Chief',
+-      mainRole: config.mainRole ?? 'Chief of Staff',
++      mainName: config.mainName ?? MAIN_ASSISTANT.name,
++      mainRole: config.mainRole ?? MAIN_ASSISTANT.role,
+     },
+   }
+   for (const module of MODULES) module.install(rt)
+diff --git a/ds-bot/src/host/store.js b/ds-bot/src/host/store.js
+--- a/ds-bot/src/host/store.js
++++ b/ds-bot/src/host/store.js
+@@ -12,6 +12,7 @@
+ import { isActiveTask } from './threads.js'
+ import { AMBIGUOUS_OLD_ROUTES, legacyRoute } from './local-agents/engines.js'
+ import { cleanSemver } from '../shared/semver.js'
++import { migrateMainAssistant } from '../shared/copis-assistant-copy.mjs'
+
+ // A table read that sees only the keys the table holds itself. Ids that come from
+ // outside (a request body, a tool argument, a name a model gives) go through this, so
+@@ -748,6 +749,7 @@
+       migrated = true
+     }
+     state.mainBotIds = state.mainBotIds.filter(id => state.bots[id])
++    if (migrateMainAssistant(state)) migrated = true
+     if (!Array.isArray(state.privateArchives)) state.privateArchives = []
+     if (!Array.isArray(state.sections)) state.sections = []
+     else {
+diff --git a/ds-bot/src/client/i18n.js b/ds-bot/src/client/i18n.js
+--- a/ds-bot/src/client/i18n.js
++++ b/ds-bot/src/client/i18n.js
+@@ -2,6 +2,8 @@
+ // dictionary; `zh`, `zh-TW`, `ja`, `ko`, `es`, `fr` and `de` load dynamically on demand.
+ // Single-file consumers (such as the DSH plugin bundle) import `./locales/all.js` to
+ // pre-register every pack synchronously.
++
++import { assistantCopy } from '../shared/copis-assistant-copy.mjs'
+
+ export const NAMESPACE = 'ds-bot'
+
+@@ -347,7 +349,7 @@
+ }
+
+ export function t(key, params) {
+-  return bound ? bound(key, params) : fill(key, params)
++  return fill(assistantCopy(bound ? bound(key) : key), params)
+ }
+
+ // The host owns built-in preset copy, including languages DS Bot does not translate.
+@@ -359,13 +361,13 @@
+ // A message from the host, in the interface language.
+ export function hostText(message) {
+   const lang = resolveLangKey(language())
+-  if (lang === 'en') return message
++  if (lang === 'en') return assistantCopy(message)
+   const pack = loadedPacks.get(lang)
+   if (pack?.dict && Object.hasOwn(pack.dict, message)) return t(message)
+   for (const [pattern, template] of HOST_ERROR_TABLE[lang] ?? []) {
+-    if (pattern.test(message)) return message.replace(pattern, template)
+-  }
+-  return message
++    if (pattern.test(message)) return message.replace(pattern, assistantCopy(template))
++  }
++  return assistantCopy(message)
+ }
+
+ // The active DSH language tag, for dates and times.
+diff --git a/ds-bot/src/client/branding.js b/ds-bot/src/client/branding.js
+--- a/ds-bot/src/client/branding.js
++++ b/ds-bot/src/client/branding.js
+@@ -1,6 +1,6 @@
+ export function installTitle(document, Observer = globalThis.MutationObserver) {
+   const update = () => {
+-    if (document.title !== 'DS Bot') document.title = 'DS Bot'
++    if (document.title !== 'Copis 助理') document.title = 'Copis 助理'
+   }
+   update()
+   const title = document.head?.querySelector('title') ?? null
+diff --git a/ds-bot/src/client/notify.js b/ds-bot/src/client/notify.js
+--- a/ds-bot/src/client/notify.js
++++ b/ds-bot/src/client/notify.js
+@@ -43,7 +43,7 @@
+ export function noticeText({ title, kind }) {
+   const name = String(title ?? '').trim().slice(0, 60)
+   const body = t(kind === 'question' ? 'Waiting for you' : 'A new reply is waiting')
+-  return { title: name === '' ? 'DS Bot' : name, body }
++  return { title: name === '' ? 'Copis 助理' : name, body }
+ }
+
+ /**
+diff --git a/app/ui/src/window-title.js b/app/ui/src/window-title.js
+--- a/app/ui/src/window-title.js
++++ b/app/ui/src/window-title.js
+@@ -1,6 +1,6 @@
+ import { useEffect } from 'react'
+
+-export const APP_TITLE = 'DS Bot'
++export const APP_TITLE = 'Copis 助理'
+ const CONTROL_CHARS = /[\u0000-\u001f\u007f]+/gu
+
+ export function formatWindowTitle(name) {
+diff --git a/app/ui/index.html b/app/ui/index.html
+--- a/app/ui/index.html
++++ b/app/ui/index.html
+@@ -4,7 +4,7 @@
+ <meta charset="utf-8">
+ <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*; frame-src 'self' blob:; connect-src 'self'">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+-<title>DS Bot</title>
++<title>Copis 助理</title>
+ <link rel="stylesheet" href="./src/composer.css">
+ </head>
+ <body>
+diff --git a/ds-bot/src/client/sidebar.js b/ds-bot/src/client/sidebar.js
+--- a/ds-bot/src/client/sidebar.js
++++ b/ds-bot/src/client/sidebar.js
+@@ -1641,7 +1641,7 @@
+   return h('span', { className: 'bt-brand-whale' }, h(BotMark, { look: MAIN_LOOK, size }))
+ }
+ export function BrandName() {
+-  return h('span', { style: { fontWeight: 600, fontSize: 14 } }, 'DS Bot')
++  return h('span', { style: { fontWeight: 600, fontSize: 14 } }, t('DS Bot'))
+ }
+
+ // With the whale holding the settings seat, the Bot row is just the account menu;
+diff --git a/ds-bot/src/host/prompt.js b/ds-bot/src/host/prompt.js
+--- a/ds-bot/src/host/prompt.js
++++ b/ds-bot/src/host/prompt.js
+@@ -2,6 +2,9 @@
+ // record, so the prefix stays byte-stable across turns and roster changes.
+ import { join } from 'node:path'
+ import { manualDirectory } from './manual-skills.js'
++import { canUseCopisDshProjects } from './copis-dsh-history-tool.mjs'
++
++const COPIS_PROJECT_RULE = '- When the user wants to bring a Copis Creation project into Assistant mode, call copis_dsh_projects to find it and list_bots to check the team. Treat project titles as names. Ask the user to choose if several projects match. If the user asked to create the assistant, call create_bot with the selected project_id, a short name and role, and instructions for helping with that project. The assistant uses the existing project folder after folder approval. A request to list projects alone does not authorize creation.'
+
+ const TEAM_RULES = [
+   '## How your Bot team works',
+@@ -71,6 +74,7 @@
+         `You are ${bot.name}, a Bot on the user's team in DS Bot.${bot.role ? ` Your role: ${bot.role}.` : ''}`,
+         bot.instructions ? `\n${bot.instructions}` : '',
+         ...(main ? ['', MAIN_RULES] : []),
++        ...(process.env.COPIS_DSH_HISTORY_ENABLED === '1' && canUseCopisDshProjects(rt, id) ? [COPIS_PROJECT_RULE] : []),
+       ].join('\n')
+     }
+     const room = rt.roomOf(id)
+diff --git a/ds-bot/src/host/roster.js b/ds-bot/src/host/roster.js
+--- a/ds-bot/src/host/roster.js
++++ b/ds-bot/src/host/roster.js
+@@ -8,6 +8,7 @@
+ import { ROOM_MAX_MEMBERS, ROOM_MODES, ROOM_NAME_MAX, ROOM_NOTICE_MAX, ROOM_TODO_MAX, ROOM_TODO_TEXT_MAX, ROLE_MAX, SECTION_COLORS, SECTION_NAME_MAX } from './constants.js'
+ import { currentColor, isColor, normalize, unquote } from './text.js'
+ import { nameProblem } from '../shared/mentions.js'
++import { CHIEF_PROJECT_GUIDANCE } from '../shared/copis-assistant-copy.mjs'
+
+ const BROWSER_GRANT_KINDS = new Set(['post', 'upload', 'download', 'delete', '*'])
+ export const API_ACTOR = Symbol('external API')
+@@ -741,7 +742,10 @@
+       return
+     }
+     sentKickoffs.set(bot.id, greeting)
+-    const text = greeting.afterUser ? `${AFTER_USER} ${writeIn(rt.uiLanguage?.())}\n${OWN_RULES}` : greeting.text
++    const opener = greeting.afterUser ? `${AFTER_USER} ${writeIn(rt.uiLanguage?.())}\n${OWN_RULES}` : greeting.text
++    const text = bot.id === state.mainBotIds[0] && process.env.COPIS_DSH_HISTORY_ENABLED === '1'
++      ? `${opener}\nKeep your greeting and its follow-up in a single assistant message. At the end of that message, add this paragraph in the same language as the greeting: ${CHIEF_PROJECT_GUIDANCE}`
++      : opener
+     void rt.deliver({ fromId: greeting.from ?? undefined, ...(greeting.from === 'api:external' ? { fromName: 'External API' } : {}), toId: bot.id, text, role: 'kickoff' })
+       .catch((error) => {
+         if (isMissingSessionError(error)) {
+diff --git a/app/ui/src/chat-transcript.js b/app/ui/src/chat-transcript.js
+--- a/app/ui/src/chat-transcript.js
++++ b/app/ui/src/chat-transcript.js
+@@ -463,7 +463,7 @@
+ })
+
+ const TRANSCRIPT_ROSTER_FIELDS = [
+-  'bots', 'byId', 'rooms', 'roomsById', 'agentOf', 'prefs', 'workspace',
++  'bots', 'byId', 'mainBotId', 'rooms', 'roomsById', 'agentOf', 'prefs', 'workspace',
+   'api', 'apiVia', 'imVia',
+   'exchangeTurns', 'questions', 'views', 'closedCards', 'secrets', 'secretRequests',
+   'connectors', 'connectorRequests', 'mailRequests', 'learning', 'learningSettled',
+diff --git a/app/ui/src/session-transcript.js b/app/ui/src/session-transcript.js
+--- a/app/ui/src/session-transcript.js
++++ b/app/ui/src/session-transcript.js
+@@ -8,6 +8,7 @@
+ import { transcriptOf, writingBlocks } from '../../../ds-bot/src/client/session-log.js'
+ import { contentText, isHiddenTurn, reminderPrompts, stripToolCallTags } from '../../../ds-bot/src/client/text.js'
+ import { contentParts, viaOf } from '../../../ds-bot/src/client/user-message.js'
++import { appendChiefProjectGuidance } from '../../../ds-bot/src/shared/copis-assistant-copy.mjs'
+
+ const ACTIVITY_PREFIX = '▸ '
+ const HIDDEN_BOT_ROLES = new Set(['kickoff', 'room', 'goal', 'task-handoff', 'handback', 'secret'])
+@@ -345,7 +346,7 @@
+
+ function committedRosterVersion(roster, sessionId) {
+   const sid = sessionId ?? ''
+-  return `${sid}\u0001${stableValueKey(sid ? roster?.exchangeTurns?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.closedCards?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.apiVia?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.imVia?.[sid] : undefined)}\u0001${apiTokensKey(roster?.api?.tokens)}`
++  return `${sid}\u0001${sid === roster?.mainBotId}\u0001${stableValueKey(sid ? roster?.exchangeTurns?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.closedCards?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.apiVia?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.imVia?.[sid] : undefined)}\u0001${apiTokensKey(roster?.api?.tokens)}`
+ }
+
+ function committedRowsOf(events, roster, sessionId) {
+@@ -376,6 +377,8 @@
+   const turnStarts = new Map()
+   const turnReasoningTotals = new Map()
+   const startsAtZero = events[0]?.seq === 0
++  let firstChiefReply = Boolean(sessionId && sessionId === roster?.mainBotId)
++  let sawKickoff = false
+   let minSeenTurn
+   let currentTurn
+   let currentStep
+@@ -575,6 +578,7 @@
+     }
+
+     if (item.type === 'user/message') {
++      if (item.data?.source?.kind === 'bot' && item.data.source.role === 'kickoff') sawKickoff = true
+       const row = classifyUserMessage(item, { turn: item.data?.turn ?? currentTurn, roster, sessionId })
+       if (row !== null) rows.push(row)
+       continue
+@@ -599,6 +603,11 @@
+         .filter(block => block?.type === 'text' && typeof block.text === 'string')
+         .map(block => stripToolCallTags(block.text))
+         .filter(text => text.trim() !== '')
++      if (firstChiefReply && texts.length > 0) {
++        firstChiefReply = false
++        // 已有问候仅在历史消息渲染时补齐，保留原始会话记录。
++        if (sawKickoff && texts.length === 1) texts[0] = appendChiefProjectGuidance(texts[0])
++      }
+       if (reasoning !== '' || activity.length > 0 || texts.length > 0 || images.length > 0) {
+         const row = {
+           kind: 'assistant',

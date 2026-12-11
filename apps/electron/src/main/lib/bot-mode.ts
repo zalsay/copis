@@ -4,7 +4,10 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { getIsQuitting } from './app-lifecycle'
-import { getConfigDir } from './config-paths'
+import { createBotDshHistoryReader } from './bot-dsh-history'
+import { createBotDshProjectReader } from './bot-dsh-projects'
+import { getConfigDir, getDshHomeDir } from './config-paths'
+import { generateDshSessionCookie, readDshBrowserSessionSecret, startDshCordisServer } from './dsh-cordis-service'
 import { syncCopisModelConfigToDsh } from './dsh-model-config'
 import { resolveDshNode, withDshNodeRuntimeEnv } from './dsh-runtime'
 import { HTTP_API_PORT, waitForHttpApiHealth } from './http-api-server'
@@ -18,6 +21,23 @@ let hostProcess: ChildProcess | undefined
 let botWindow: BrowserWindow | undefined
 let windowStart: Promise<void> | undefined
 
+async function connectCreationDsh() {
+  if (getIsQuitting()) throw new Error('Copis 正在退出')
+  const dshRootDir = getDshHomeDir()
+  const status = await startDshCordisServer({ dshRootDir })
+  const url = status.url ? URL.parse(status.url) : null
+  if (!status.running || url?.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname)) {
+    throw new Error('创造模式的 DSH 服务尚未就绪')
+  }
+  const secret = readDshBrowserSessionSecret(dshRootDir, false)
+  const cookie = secret && generateDshSessionCookie(url.host, secret)
+  if (!cookie) throw new Error('无法认证当前创造模式的 DSH 服务')
+  return { origin: url.origin, cookie: `${cookie.name}=${cookie.value}` }
+}
+
+const readDshHistory = createBotDshHistoryReader(connectCreationDsh)
+const readDshProjects = createBotDshProjectReader(connectCreationDsh)
+
 function runtimeDir(): string {
   return join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'dist'), 'bot-runtime', 'app')
 }
@@ -27,7 +47,7 @@ function startHost(): Promise<BotHost> {
     const runtime = runtimeDir()
     const entry = join(runtime, 'src', 'host.mjs')
     if (!existsSync(join(runtime, 'ui', 'dist', 'index.html'))) {
-      throw new Error('Bot 运行时缺失。开发环境请先在 worktree 执行 bun run dev:bot。')
+      throw new Error('助理运行时缺失。开发环境请先在 worktree 执行 bun run dev:bot。')
     }
 
     const data = join(getConfigDir(), 'bot-mode')
@@ -54,8 +74,9 @@ function startHost(): Promise<BotHost> {
       DS_BOT_WORKSPACE: join(data, 'workspace'),
       DS_BOT_PORT: String(port),
       DS_BOT_APP: '1',
-      DS_BOT_USER_DSH_HOME: data,
+      DS_BOT_USER_DSH_HOME: getDshHomeDir(),
       DS_BOT_UI_DIR: join(runtime, 'ui', 'dist'),
+      COPIS_DSH_HISTORY_ENABLED: '1',
       DS_BOT_TELEMETRY_DISABLED: '1',
       DSH_TELEMETRY_DISABLED: '1',
     }, node)
@@ -73,23 +94,37 @@ function startHost(): Promise<BotHost> {
       child.stdout?.resume()
       child.stderr?.resume()
 
-      const timer = setTimeout(() => fail(new Error('DS-Bot 团队服务启动超时')), 45_000)
+      const timer = setTimeout(() => fail(new Error('助理团队服务启动超时')), 45_000)
       const fail = (error: Error) => {
         clearTimeout(timer)
         reject(error)
         child.kill()
       }
       child.once('error', fail)
-      child.on('message', (message: { type?: string; url?: string } | null) => {
+      child.on('message', (message: { type?: string; url?: string; id?: unknown; args?: unknown } | null) => {
+        if (message?.type === 'copis-dsh-history') {
+          const { id, args } = message
+          if (typeof id !== 'string' || !args || typeof args !== 'object' || Array.isArray(args)) return
+          const reply = (result: { value: unknown } | { error: string }) => {
+            if (child.connected) child.send({ type: 'copis-dsh-history-result', id, ...result }, () => {})
+          }
+          const input = args as Record<string, unknown>
+          const result = input.action === 'projects' ? readDshProjects(input.project_id) : readDshHistory(input)
+          void result.then(
+            value => reply({ value }),
+            error => reply({ error: error instanceof Error ? error.message : '读取创造模式数据失败' }),
+          )
+          return
+        }
         if (message?.type === 'fatal') {
-          fail(new Error('DS-Bot 团队服务启动失败'))
+          fail(new Error('助理团队服务启动失败'))
           return
         }
         if (message?.type !== 'ready' || typeof message.url !== 'string') return
         const launchUrl = URL.parse(message.url)
         const origin = `http://127.0.0.1:${port}`
         if (launchUrl?.origin !== origin) {
-          fail(new Error('DS-Bot 团队服务地址无效'))
+          fail(new Error('助理团队服务地址无效'))
           return
         }
         clearTimeout(timer)
@@ -98,7 +133,7 @@ function startHost(): Promise<BotHost> {
       })
       child.once('close', (code) => {
         clearTimeout(timer)
-        reject(new Error(`DS-Bot 团队服务已退出（${code ?? 'signal'}）`))
+        reject(new Error(`助理团队服务已退出（${code ?? 'signal'}）`))
         if (hostProcess !== child) return
         hostProcess = undefined
         hostStart = undefined
@@ -129,7 +164,7 @@ export function openBotMode(parent: BrowserWindow | null, onReturn: () => void):
       ...oldBounds,
       minWidth: 508,
       minHeight: 480,
-      title: 'Copis · Bot',
+      title: 'Copis · 助理',
       show: false,
       backgroundColor,
       ...(process.platform === 'darwin' && {
@@ -165,13 +200,13 @@ export function openBotMode(parent: BrowserWindow | null, onReturn: () => void):
     const ready = new Promise<void>((resolve, reject) => {
       reportReady = (event) => { if (isBotPage(event)) resolve() }
       ipc.on(READY_EVENT, reportReady)
-      timer = setTimeout(() => reject(new Error('DS-Bot 团队界面就绪超时')), 25_000)
+      timer = setTimeout(() => reject(new Error('助理团队界面就绪超时')), 25_000)
       win.once('closed', () => {
         if (botWindow === win) botWindow = undefined
         if (showing && !getIsQuitting()) onReturn()
-        reject(new Error('DS-Bot 窗口已关闭'))
+        reject(new Error('助理窗口已关闭'))
       })
-      win.webContents.once('preload-error', () => reject(new Error('DS-Bot 窗口桥接初始化失败')))
+      win.webContents.once('preload-error', () => reject(new Error('助理窗口桥接初始化失败')))
     })
     const fullscreen = (full: boolean) => win.webContents.send('copis-bot:fullscreen', full)
     win.on('enter-full-screen', () => fullscreen(true))
@@ -205,7 +240,7 @@ export function openBotMode(parent: BrowserWindow | null, onReturn: () => void):
       if (parent && !parent.isDestroyed()) parent.hide()
     } catch (error) {
       if (!win.isDestroyed()) win.destroy()
-      throw new Error('无法加载 DS-Bot 团队界面', { cause: error })
+      throw new Error('无法加载助理团队界面', { cause: error })
     } finally {
       ipc.off(READY_EVENT, reportReady!)
       clearTimeout(timer!)
