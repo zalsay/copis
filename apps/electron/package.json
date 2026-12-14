@@ -1,6 +1,6 @@
 {
   "name": "@copis/electron",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Copis Working desktop client - Electron App",
   "main": "dist/main.cjs",
   "author": {

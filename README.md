@@ -220,7 +220,7 @@ copis/
 │   ├── session-core/  # 无头会话解析、搜索、过滤与 Markdown 导出核心 (v0.1.2)
 │   └── ui/            # 共享 React UI 组件 (v0.1.10)
 ├── apps/
-│   ├── electron/      # Electron 桌面应用 (v0.0.74)
+│   ├── electron/      # Electron 桌面应用 (v2.0.2)
 │   └── cli/           # Copis 命令行工具（渐进式会话提取与导出） (v0.1.1)
 └── native/
     └── http-api-server/ # 本地 Rust HTTP API（记忆、调度、更新、项目端口分配）

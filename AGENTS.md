@@ -29,7 +29,7 @@ copis/
 │   ├── session-core/  # 无头会话解析、过滤、搜索与 Markdown 渲染核心 (v0.1.2)
 │   └── ui/            # 共享 UI 组件 (CodeBlock, MermaidBlock) (v0.1.10)
 ├── apps/
-│   ├── electron/      # Electron 桌面应用主体 (v0.0.74)
+│   ├── electron/      # Electron 桌面应用主体 (v2.0.2)
 │   └── cli/           # Copis 命令行工具（渐进式会话提取与导出） (v0.1.1)
 └── native/
     └── http-api-server/ # 本地 Rust HTTP API（记忆、调度、更新、项目端口分配）
@@ -66,8 +66,9 @@ copis/
 - **职责**：面向终端用户及有限上下文 Agent 消费者的命令行工具，支持会话的渐进式读取与导出（`list` / `info` / `outline` / `search` / `export`），以及 Dashi PPT (`dashi-ppt`) 与设计大师 (`dashi-design`) 等特定技能受限命令
 - **依赖**：`@copis/session-core`、`@copis/shared`
 
-#### @copis/electron (v0.0.74)
+#### @copis/electron (v2.0.2)
 - **职责**：Electron 桌面应用主体，集成所有包
+- **助理界面主题**：`bot-mode/mais-theme.css` 将 Mais（dsh-hub/packages/web-ui）视觉体系映射到 DS-Bot 的 `--bt-*` 变量，由 `scripts/prepare-bot-runtime.ts` 构建时注入；只改样式不改请求逻辑，强调色固定为 `#6567CE`，设置弹窗背景 95% 不透明
 - **关键依赖**：
   - `@earendil-works/pi-coding-agent@0.84.1`、`pi-agent-core@0.84.1`、`pi-ai@0.84.1` - Pi Agent runtime
   - `pi-web-access@0.22.0` - 默认内置的 Pi 扩展（联网搜索、网页抓取、来源核查）
