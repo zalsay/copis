@@ -1,0 +1,128 @@
+/*
+ * Mais 视觉主题：将 dsh-hub/packages/web-ui 的设计体系映射到 DS-Bot 的 --bt-* 设计变量。
+ * 仅覆盖样式，不改动任何组件结构与请求逻辑。
+ * 该文件必须在 DS-Bot 自身样式之后加载（prepare-bot-runtime 注入到 main.js 末尾）。
+ */
+
+/* 浅色主题：对应 Mais DEFAULT_LIGHT_PALETTE */
+body {
+  --mais-accent: #6567CE;
+  --mais-bg: #F8F9FA;
+  --mais-ink: #202124;
+  --mais-aura-1: rgba(75, 78, 194, 0.10);
+  --mais-aura-2: rgba(120, 122, 210, 0.08);
+  --mais-dot: rgba(32, 33, 36, 0.10);
+
+  --bt-font: "DM Sans", "Inter", "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  --bt-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --bt-accent: var(--mais-accent);
+  --bt-link: var(--mais-accent);
+  --bt-accent-soft: rgba(101, 103, 206, 0.16);
+  --mais-settings-bg: rgba(255, 255, 255, 0.95);
+  --bt-ink: var(--mais-ink);
+  --bt-ink-2: rgba(32, 33, 36, 0.62);
+  --bt-ink-3: rgba(32, 33, 36, 0.38);
+  --bt-main: var(--mais-bg);
+  --bt-sidebar: rgba(255, 255, 255, 0.72);
+  --bt-card: rgba(255, 255, 255, 0.86);
+  --bt-bubble: color-mix(in srgb, var(--mais-accent) 10%, #ffffff);
+  --bt-user: var(--mais-accent);
+  --bt-user-ink: #ffffff;
+  --bt-line: rgba(32, 33, 36, 0.08);
+  --bt-line-2: rgba(32, 33, 36, 0.14);
+  --bt-hover: color-mix(in srgb, var(--mais-accent) 8%, transparent);
+  --bt-active: color-mix(in srgb, var(--mais-accent) 16%, transparent);
+  --bt-glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.86), rgba(248, 249, 250, 0.66));
+  --bt-glass-border: rgba(32, 33, 36, 0.10);
+  --bt-card-shadow: 0 10px 28px rgba(32, 33, 36, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --bt-dialog-shadow: 0 18px 42px rgba(32, 33, 36, 0.16);
+}
+
+/* 深色主题：对应 Mais DEFAULT_DARK_PALETTE / studio 色板 */
+body[data-ds-dark-theme] {
+  --mais-accent: #6567CE;
+  --mais-bg: #0F0F0F;
+  --mais-ink: #EFF1F2;
+  --mais-aura-1: rgba(101, 103, 206, 0.18);
+  --mais-aura-2: rgba(139, 141, 218, 0.14);
+  --mais-dot: rgba(239, 241, 242, 0.16);
+  --mais-settings-bg: rgba(25, 26, 31, 0.95);
+
+  --bt-accent: var(--mais-accent);
+  --bt-link: var(--mais-accent);
+  --bt-accent-soft: rgba(101, 103, 206, 0.18);
+  --bt-ink: var(--mais-ink);
+  --bt-ink-2: #9A9B9C;
+  --bt-ink-3: rgba(154, 155, 156, 0.62);
+  --bt-main: var(--mais-bg);
+  --bt-sidebar: rgba(25, 26, 31, 0.78);
+  --bt-card: rgba(25, 26, 31, 0.82);
+  --bt-bubble: rgba(101, 103, 206, 0.16);
+  --bt-user: var(--mais-accent);
+  --bt-user-ink: #FFFFFF;
+  --bt-line: #282831;
+  --bt-line-2: rgba(239, 241, 242, 0.14);
+  --bt-hover: rgba(101, 103, 206, 0.12);
+  --bt-active: rgba(101, 103, 206, 0.22);
+  --bt-glass-bg: linear-gradient(145deg, rgba(25, 26, 31, 0.82), rgba(15, 15, 15, 0.62));
+  --bt-glass-border: rgba(239, 241, 242, 0.14);
+  --bt-card-shadow: inset 0 1px 0 rgba(239, 241, 242, 0.14), 0 10px 28px rgba(0, 0, 0, 0.35);
+  --bt-dialog-shadow: 0 18px 42px rgba(0, 0, 0, 0.36);
+}
+
+/*
+ * 强调色锁定：DS-Bot themes.js 运行时注入 `html body{--bt-accent:…}`（优先级 0,0,2），
+ * 这里用 `:root body`（0,1,1）稳定覆盖，统一为 Mais 默认强调色。
+ */
+:root body,
+:root body[data-ds-dark-theme] {
+  --bt-accent: #6567CE;
+  --bt-accent-ink: #FFFFFF;
+  --bt-link: #6567CE;
+  --bt-user: #6567CE;
+  --bt-user-ink: #FFFFFF;
+}
+
+/* 点阵极光背景（Mais .dot-canvas） */
+body, .dsb-main {
+  background-color: var(--mais-bg);
+  background-image:
+    radial-gradient(circle at 18% 20%, var(--mais-aura-1) 0%, transparent 28%),
+    radial-gradient(circle at 82% 24%, var(--mais-aura-2) 0%, transparent 26%),
+    radial-gradient(circle at 55% 84%, var(--mais-aura-2) 0%, transparent 28%),
+    radial-gradient(var(--mais-dot) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 20px 20px;
+}
+
+/* 液态玻璃侧栏与卡片（Mais .agent-liquid-glass-static） */
+.bt-leftcol, .bt-settings, .bt-q {
+  background: var(--bt-glass-bg);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  box-shadow: var(--bt-card-shadow);
+}
+.bt-leftcol { border-right: 1px solid var(--bt-glass-border); }
+/* 设置弹窗：80% 不透明的实色背景，保证内容可读 */
+.bt-settings { background: var(--mais-settings-bg); }
+.bt-settings, .bt-q { border: 1px solid var(--bt-glass-border); border-radius: 20px; }
+
+/* 选中态使用 Mais 强调色 */
+.bt-tile[aria-current=page], .bt-row[aria-current=page] {
+  background: var(--bt-active);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mais-accent) 40%, transparent);
+}
+
+/* 细滚动条（Mais 同款） */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(160, 162, 164, 0.28); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--mais-accent) 45%, transparent); }
+
+/* Windows 等关闭特效时退回实色，避免模糊性能问题 */
+body[data-bt-effects=reduced] :is(.bt-leftcol, .bt-settings, .bt-q),
+body[data-bt-effects=off] :is(.bt-leftcol, .bt-settings, .bt-q),
+body[data-bt-os=windows] :is(.bt-leftcol, .bt-settings, .bt-q) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--bt-card);
+}
