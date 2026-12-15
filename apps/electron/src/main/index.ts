@@ -128,7 +128,7 @@ import {
 import { feishuBridgeManager } from './lib/feishu-bridge-manager'
 import { getFeishuMultiBotConfig } from './lib/feishu-config'
 import { stopFeishuSyncSleepBlocker } from './lib/feishu-sleep-blocker'
-import { getPersistableMainWindowState, hideMacMainWindowAfterClose } from './lib/main-window-lifecycle'
+import { getDefaultMainWindowSize, getPersistableMainWindowState, hideMacMainWindowAfterClose } from './lib/main-window-lifecycle'
 import { dingtalkBridgeManager } from './lib/dingtalk-bridge-manager'
 import { getDingTalkMultiBotConfig } from './lib/dingtalk-config'
 import { wechatBridge } from './lib/wechat-bridge'
@@ -397,7 +397,7 @@ function createWindow(): void {
   const savedState = currentSettings.mainWindowState
   const initialBounds = savedState
     ? { width: savedState.width, height: savedState.height, x: savedState.x, y: savedState.y }
-    : { width: 1400, height: 900 }
+    : getDefaultMainWindowSize()
 
   mainWindow = new BrowserWindow({
     ...initialBounds,
@@ -821,7 +821,9 @@ async function prepareBotModeRuntime(): Promise<string> {
 
 async function activateBotMode(): Promise<void> {
   try {
-    await openBotMode(mainWindow, showAndFocusMainWindow, prepareBotModeRuntime)
+    await openBotMode(mainWindow, showAndFocusMainWindow, prepareBotModeRuntime, {
+      pendingMainWindowMaximize: launchBotAtStartup,
+    })
   } catch (error) {
     if (getIsQuitting()) return
     dialog.showErrorBox('无法打开我的助理', error instanceof Error ? error.message : String(error))

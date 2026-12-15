@@ -33,6 +33,18 @@ const FULL_SCREEN_HIDE_DELAY_MS = 160
 const FULL_SCREEN_HIDE_FALLBACK_DELAY_MS = 1000
 
 /**
+ * 返回主窗口（以及无主窗口可参考时的助理窗口）默认开启尺寸。
+ * Windows 侧默认开启为 1440×900，其他平台保持 1400×900。
+ */
+export function getDefaultMainWindowSize(
+  platform: NodeJS.Platform = process.platform,
+): { width: number; height: number } {
+  return platform === 'win32'
+    ? { width: 1440, height: 900 }
+    : { width: 1400, height: 900 }
+}
+
+/**
  * 全屏/最大化状态下只保存普通窗口 bounds，避免把全屏 Space 尺寸写入配置。
  */
 export function getPersistableMainWindowState(win: MainWindowStateReadable): MainWindowState | null {

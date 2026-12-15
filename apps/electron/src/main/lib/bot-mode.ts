@@ -6,11 +6,13 @@ import { pathToFileURL } from 'node:url'
 import { getIsQuitting } from './app-lifecycle'
 import { createBotDshHistoryReader } from './bot-dsh-history'
 import { createBotDshProjectReader } from './bot-dsh-projects'
+import { MIN_BOT_WINDOW_HEIGHT, MIN_BOT_WINDOW_WIDTH, resolveBotWindowPlacement } from './bot-mode-window-bounds'
 import { getConfigDir, getDshHomeDir } from './config-paths'
 import { generateDshSessionCookie, readDshBrowserSessionSecret, startDshCordisServer } from './dsh-cordis-service'
 import { COPIS_BOT_DSH_PROFILE, COPIS_BOT_MODEL_REF, syncCopisModelConfigToDsh } from './dsh-model-config'
 import { resolveDshNode, withDshNodeRuntimeEnv } from './dsh-runtime'
 import { HTTP_API_PORT, waitForHttpApiHealth } from './http-api-server'
+import { getSettings } from './settings-service'
 
 const READY_EVENT = 'copis-bot:ready'
 const RETURN_EVENT = 'copis-bot:return-to-creation'
@@ -152,17 +154,31 @@ export function focusBotMode(): boolean {
   return true
 }
 
-export function openBotMode(parent: BrowserWindow | null, onReturn: () => void, prepareRuntime: () => Promise<string>): Promise<void> {
+export interface OpenBotModeOptions {
+  /** 主窗口尚未走 ready-to-show（例如以 --bot 启动时），沿用持久化的最大化设置 */
+  pendingMainWindowMaximize?: boolean
+}
+
+export function openBotMode(
+  parent: BrowserWindow | null,
+  onReturn: () => void,
+  prepareRuntime: () => Promise<string>,
+  options?: OpenBotModeOptions,
+): Promise<void> {
   if (focusBotMode()) return Promise.resolve()
   return windowStart ??= (async () => {
     const host = await startHost(prepareRuntime)
     if (getIsQuitting()) return
-    const oldBounds = parent && !parent.isDestroyed() ? parent.getBounds() : { width: 1250, height: 850 }
+    const placement = resolveBotWindowPlacement({
+      parent,
+      savedMainWindowState: getSettings().mainWindowState,
+      pendingMainWindowMaximize: options?.pendingMainWindowMaximize,
+    })
     const backgroundColor = nativeTheme.shouldUseDarkColors ? '#1b1b1c' : '#ffffff'
     const win = new BrowserWindow({
-      ...oldBounds,
-      minWidth: 508,
-      minHeight: 480,
+      ...placement.bounds,
+      minWidth: MIN_BOT_WINDOW_WIDTH,
+      minHeight: MIN_BOT_WINDOW_HEIGHT,
       title: 'Copis · 助理',
       show: false,
       backgroundColor,
@@ -183,6 +199,15 @@ export function openBotMode(parent: BrowserWindow | null, onReturn: () => void, 
         additionalArguments: [`--copis-bot-origin=${host.origin}`],
       },
     })
+    // Windows 在非 100% DPI 缩放下无边框/titleBarOverlay 窗口初始尺寸可能产生偏差，创建后再校准一次 bounds。
+    if (process.platform === 'win32' && placement.bounds.x !== undefined && placement.bounds.y !== undefined) {
+      win.setBounds({
+        x: placement.bounds.x,
+        y: placement.bounds.y,
+        width: placement.bounds.width,
+        height: placement.bounds.height,
+      })
+    }
     botWindow = win
     let showing = false
     let returningToCreation = false
@@ -247,6 +272,11 @@ export function openBotMode(parent: BrowserWindow | null, onReturn: () => void, 
       console.log('[Bot] DS-Bot 团队界面已挂载')
       if (getIsQuitting() || win.isDestroyed()) return
       showing = true
+      if (placement.isFullScreen) {
+        win.setFullScreen(true)
+      } else if (placement.isMaximized) {
+        win.maximize()
+      }
       win.show()
       if (parent && !parent.isDestroyed()) parent.hide()
     } catch (error) {
