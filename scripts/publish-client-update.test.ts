@@ -128,8 +128,33 @@ describe('主程序更新 manifest 发布', () => {
         publicBaseUrl: 'https://download.example.com',
         platform: 'win32',
         arch: 'x64',
+        checkOnly: true,
       }, client, async () => new Response(JSON.stringify(existing), { status: 200 }))).rejects
         .toThrow('拒绝降级')
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
+  test('兼容版本通过预检查，但不会写入 COS', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'copis-client-update-'))
+    try {
+      const installerPath = join(directory, 'Copis-Setup.exe')
+      writeFileSync(installerPath, 'installer')
+      const client: FunctionalModuleObjectClient = {
+        async putObject() { throw new Error('预检查不应写入 COS') },
+        async headObject() { throw new Error('预检查不应访问 COS 对象') },
+      }
+      const result = await publishClientUpdate({
+        installerPath,
+        version: '0.0.66',
+        installerUrl: 'https://download.example.com/copis/downloads/stable/win32-x64/Copis-Setup.exe',
+        publicBaseUrl: 'https://download.example.com',
+        platform: 'win32',
+        arch: 'x64',
+        checkOnly: true,
+      }, client, async () => Response.json(createManifest()))
+      expect(result.version).toBe('0.0.66')
     } finally {
       rmSync(directory, { recursive: true, force: true })
     }

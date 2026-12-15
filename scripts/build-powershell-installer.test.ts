@@ -8,7 +8,7 @@ describe('Windows 构建脚本固定安装程序发布', () => {
   test('Given Windows 正常构建 When 打包应用 Then 助理运行时由独立模块提供', () => {
     const electronDir = join(import.meta.dir, '..', 'apps', 'electron')
     const { scripts } = JSON.parse(readFileSync(join(electronDir, 'package.json'), 'utf8'))
-    const config = readFileSync(join(electronDir, 'electron-builder.yml'), 'utf8')
+    const config = readFileSync(join(electronDir, 'electron-builder.yml'), 'utf8').replaceAll('\r\n', '\n')
     expect(buildScript).toContain('& $bunPath run dist:win')
     expect(scripts['dist:win']).toStartWith('bun run build && ')
     expect(scripts.build).not.toContain('build:bot-mode')
@@ -68,6 +68,11 @@ describe('Windows 构建脚本固定安装程序发布', () => {
   })
 
   test('安装包上传成功后再更新客户端 manifest', () => {
-    expect(buildScript.indexOf("'publish:windows-installer'")).toBeLessThan(buildScript.indexOf("'publish:client-update'"))
+    const check = buildScript.indexOf('& $bunPath @clientUpdateArguments --check-only')
+    const upload = buildScript.indexOf('& $bunPath @uploadArguments')
+    const publish = buildScript.lastIndexOf('& $bunPath @clientUpdateArguments')
+    expect(check).toBeGreaterThanOrEqual(0)
+    expect(upload).toBeGreaterThan(check)
+    expect(publish).toBeGreaterThan(upload)
   })
 })

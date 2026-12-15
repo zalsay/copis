@@ -1,6 +1,7 @@
 import { $ } from 'bun'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { resolveNpmInvocation } from '../../../scripts/prepare-dsh-module'
 
@@ -20,6 +21,29 @@ const stamp = createHash('sha256').update(`${revision}:${process.platform}:${pro
 const stampPath = join(output, '.copis-build')
 const indexPath = join(output, 'app', 'ui', 'dist', 'index.html')
 
+async function downloadSourceArchive(): Promise<Buffer> {
+  const url = `https://codeload.github.com/Fei-Craft/DS-Bot/tar.gz/${revision}`
+  for (let attempt = 1; ; attempt++) {
+    let status: number | undefined
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(60_000) })
+      if (response.ok) return Buffer.from(await response.arrayBuffer())
+      status = response.status
+      await response.body?.cancel()
+    } catch (error) {
+      console.warn(`[Bot] GitHub 下载连接失败（第 ${attempt} 次）:`, error)
+      if (attempt === 3) throw new Error('DS-Bot 源码下载失败，请检查 GitHub 网络和证书信任配置', { cause: error })
+    }
+    if (status !== undefined) {
+      if (attempt === 3 || (status !== 429 && status < 500)) {
+        throw new Error(`DS-Bot 源码下载失败（HTTP ${status}）`)
+      }
+      console.warn(`[Bot] GitHub 返回 HTTP ${status}（第 ${attempt} 次）`)
+    }
+    await Bun.sleep(attempt * 1000)
+  }
+}
+
 if (existsSync(indexPath) && existsSync(stampPath) && readFileSync(stampPath, 'utf8') === stamp) {
   console.log('[Bot] DS-Bot 开发运行时已就绪')
 } else {
@@ -27,17 +51,20 @@ if (existsSync(indexPath) && existsSync(stampPath) && readFileSync(stampPath, 'u
   const staging = mkdtempSync(join(electronDir, 'dist', 'bot-build-'))
   try {
     const archive = join(staging, 'source.tar.gz')
-    const res = await fetch(`https://codeload.github.com/Fei-Craft/DS-Bot/tar.gz/${revision}`)
-    if (!res.ok) throw new Error(`DS-Bot 源码下载失败（HTTP ${res.status}）`)
-    const bytes = Buffer.from(await res.arrayBuffer())
+    const bytes = await downloadSourceArchive()
     if (createHash('sha256').update(bytes).digest('hex') !== archiveDigest) {
       throw new Error('DS-Bot 源码归档校验失败')
     }
     writeFileSync(archive, bytes)
     await $`tar -xzf ${archive} --strip-components=1 -C ${staging}`
     rmSync(archive)
-    await $`git apply ${patch}`.cwd(staging)
-      .env({ ...process.env, GIT_CEILING_DIRECTORIES: join(electronDir, 'dist') })
+    // Git for Windows 可能以 CRLF 检出补丁，但上游源码归档使用 LF。
+    execFileSync('git', ['apply', '-'], {
+      cwd: staging,
+      input: readFileSync(patch, 'utf8').replaceAll('\r\n', '\n'),
+      env: { ...process.env, GIT_CEILING_DIRECTORIES: join(electronDir, 'dist') },
+      stdio: ['pipe', 'inherit', 'inherit'],
+    })
     copyFileSync(route, join(staging, 'ds-bot', 'src', 'client', 'copis-team-settings.mjs'))
     copyFileSync(historyTool, join(staging, 'ds-bot', 'src', 'host', 'copis-dsh-history-tool.mjs'))
     copyFileSync(assistantCopy, join(staging, 'ds-bot', 'src', 'shared', 'copis-assistant-copy.mjs'))
@@ -51,6 +78,14 @@ if (existsSync(indexPath) && existsSync(stampPath) && readFileSync(stampPath, 'u
       .env({ ...process.env, ELECTRON_SKIP_BINARY_DOWNLOAD: '1' })
     await $`${command} ${args} run build`.cwd(appDir)
     await $`${command} ${args} prune --omit=dev --ignore-scripts --no-audit --no-fund`.cwd(appDir)
+    // npm 在 Windows 上为本地 engine 创建绝对路径 junction，移动构建目录前需复制实体。
+    const engine = join(appDir, 'node_modules', 'dsbot-engine')
+    if (lstatSync(engine).isSymbolicLink()) {
+      const source = realpathSync(engine)
+      // 使用 npm 配套的 Node 删除链接本身，兼容 Bun 在 Windows 上的 junction 删除限制。
+      execFileSync('node', ['-e', 'require("node:fs").unlinkSync(process.argv[1])', engine])
+      cpSync(source, engine, { recursive: true, dereference: true })
+    }
     writeFileSync(join(staging, '.copis-build'), stamp)
     rmSync(output, { recursive: true, force: true })
     renameSync(staging, output)

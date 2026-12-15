@@ -34,6 +34,7 @@ export interface ClientUpdatePublishInput {
   channel?: string
   manifestUrl?: string
   releaseNotes?: string
+  checkOnly?: boolean
 }
 
 export interface ClientUpdatePublishResult {
@@ -120,7 +121,7 @@ export async function publishClientUpdate(
     manifest,
   })
   if (entry.key !== manifestKey) throw new Error(`客户端 manifest key 计算不一致：${entry.key}`)
-  await publishFunctionalModuleManifest(entry, client)
+  if (!input.checkOnly) await publishFunctionalModuleManifest(entry, client)
 
   return {
     manifestUrl: entry.url,
@@ -172,7 +173,12 @@ async function main(): Promise<void> {
     manifestPrefix,
     manifestUrl,
     releaseNotes: getOption('--release-notes') ?? process.env.COPIS_CLIENT_UPDATE_NOTES,
+    checkOnly: process.argv.includes('--check-only'),
   }, client)
+  if (process.argv.includes('--check-only')) {
+    console.log(`[publish-client-update] 上传前版本检查通过：${result.version}`)
+    return
+  }
   console.log(`[publish-client-update] 已更新客户端 manifest：${result.manifestUrl}`)
   console.log(`[publish-client-update] 版本：${result.version}，大小：${result.size}，sha256：${result.sha256}`)
   console.log(`[publish-client-update] 安装包地址：${result.installerUrl}`)

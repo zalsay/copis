@@ -287,7 +287,6 @@ if (Test-Path -LiteralPath $unpackedAppPath -PathType Leaf) {
 if ($SkipCosUpload) {
     Write-Host '已跳过固定安装程序 COS 上传（-SkipCosUpload）。'
 } else {
-    Write-Host '正在上传固定文件名安装程序到 COS...'
     $uploadArguments = @(
         'run',
         'publish:windows-installer',
@@ -309,11 +308,6 @@ if ($SkipCosUpload) {
 
     Push-Location $rootDir
     try {
-        & $bunPath @uploadArguments
-        if ($LASTEXITCODE -ne 0) {
-            throw "Windows 安装程序 COS 上传失败，退出码：$LASTEXITCODE"
-        }
-
         $clientUpdateArguments = @(
             'run',
             'publish:client-update',
@@ -335,6 +329,18 @@ if ($SkipCosUpload) {
         if (-not [string]::IsNullOrWhiteSpace($CosBucketUrl)) {
             $clientUpdateArguments += @('--bucket-url', $CosBucketUrl.Trim())
         }
+        Write-Host '正在检查线上客户端版本...'
+        & $bunPath @clientUpdateArguments --check-only
+        if ($LASTEXITCODE -ne 0) {
+            throw "客户端发布预检查失败，退出码：$LASTEXITCODE"
+        }
+
+        Write-Host '正在上传固定文件名安装程序到 COS...'
+        & $bunPath @uploadArguments
+        if ($LASTEXITCODE -ne 0) {
+            throw "Windows 安装程序 COS 上传失败，退出码：$LASTEXITCODE"
+        }
+
         Write-Host '正在更新客户端自动更新 manifest...'
         & $bunPath @clientUpdateArguments
         if ($LASTEXITCODE -ne 0) {
