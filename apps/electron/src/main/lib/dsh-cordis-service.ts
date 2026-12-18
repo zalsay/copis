@@ -23,6 +23,7 @@ import { getBundledResourcesDir } from './bundled-resources'
 import { resolveDshCommand, resolveDshNode, resolveDshSpawnSpec, resolvePythonRuntimePath, withDshNodeRuntimeEnv, withDshPythonRuntimeEnv } from './dsh-runtime'
 import { patchDshComposerHistoryRuntime } from './dsh-composer-history-patch'
 import { patchDshHeroLogoRuntime } from './dsh-hero-logo-patch'
+import { patchDshRunningStatusRuntime } from './dsh-running-status-patch'
 import { patchDshDetailsPanelFilePreviewRuntime } from './dsh-details-panel-patch'
 import { patchDshSidebarRuntime } from './dsh-sidebar-patch'
 import {
@@ -746,6 +747,7 @@ async function doStartDshCordisServer(options: {
     join(dshCmd, '..', '..', 'runtime'),
     join(getBundledResourcesDir(), 'copis-logos', 'main-logo-metal-light.svg'),
   )
+  patchDshRunningStatusRuntime(join(dshCmd, '..', '..', 'runtime'))
   patchDshDetailsPanelFilePreviewRuntime(join(dshCmd, '..', '..', 'runtime'))
   patchDshSidebarRuntime(join(dshCmd, '..', '..', 'runtime'))
   patchDshSidebarRuntime(join(dshHomeDir, 'profiles'))

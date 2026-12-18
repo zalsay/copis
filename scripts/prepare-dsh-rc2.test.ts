@@ -5,6 +5,7 @@ import { Script } from 'node:vm'
 import { patchDshComposerModelSelectionSource, patchDshCordisPanelSource, validateNativeDshDetails } from './prepare-dsh-module'
 import { patchDshComposerHistorySource } from '../apps/electron/src/main/lib/dsh-composer-history-patch'
 import { patchDshHeroLogoSource } from '../apps/electron/src/main/lib/dsh-hero-logo-patch'
+import { patchDshRunningStatusSource } from '../apps/electron/src/main/lib/dsh-running-status-patch'
 
 const root = process.env.COPIS_DSH_RC2_RUNTIME_ROOT
 
@@ -16,6 +17,7 @@ test.skipIf(!root)('官方 RC2 客户端：保留 Copis 补丁，详情使用已
     [source('dsh-client-ui-cordis'), patchDshCordisPanelSource, 'Copis 请您确认'],
     [conversation, patchDshComposerHistorySource, 'this.attachmentIds.length === 0'],
     [conversation, (value: string) => patchDshHeroLogoSource(value, '<svg></svg>'), 'copis-hero-logo-light'],
+    [source('dsh-client-ui-chat'), patchDshRunningStatusSource, '正在思考'],
   ] as const
   for (const [original, patch, marker] of patches) {
     const result = patch(original)

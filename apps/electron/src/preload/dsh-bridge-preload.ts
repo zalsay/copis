@@ -415,6 +415,35 @@ function injectCopisThemeAccent(): void {
       display: block;
     }
 
+    /* 创造模式思考状态 Copis 双环 Logo 尺寸对齐与呼吸动效 */
+    [data-copis-running-logo] {
+      width: calc(16px + var(--dsh-content-font-delta, 0px)) !important;
+      height: calc(16px + var(--dsh-content-font-delta, 0px)) !important;
+      align-items: center;
+      justify-content: center;
+    }
+    .copis-running-logo {
+      display: block;
+      width: 100%;
+      height: 100%;
+      animation: copis-running-logo-pulse 1.8s ease-in-out infinite;
+    }
+    @keyframes copis-running-logo-pulse {
+      0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+      50% {
+        opacity: 0.65;
+        transform: scale(0.92);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .copis-running-logo {
+        animation: none;
+      }
+    }
+
     /* 侧边栏容器背景：对齐 Agent 模式 */
     .hHd-Xa_root,
     [class*="SidebarRoot_root"],

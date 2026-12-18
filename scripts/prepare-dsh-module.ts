@@ -22,6 +22,7 @@ import type { FunctionalModuleArchitecture, FunctionalModulePlatform } from '@co
 import { validateDshClientRuntime } from '../apps/electron/src/main/lib/dsh-client-runtime-validation'
 import { patchDshComposerHistoryRuntime } from '../apps/electron/src/main/lib/dsh-composer-history-patch'
 import { patchDshHeroLogoRuntime } from '../apps/electron/src/main/lib/dsh-hero-logo-patch'
+import { patchDshRunningStatusRuntime } from '../apps/electron/src/main/lib/dsh-running-status-patch'
 import {
   patchDshDetailsPanelFilePreviewRuntime,
   patchDshDetailsPanelFilePreviewSource,
@@ -89,6 +90,7 @@ export function main(): void {
       runtimeRoot,
       resolve('apps/electron/resources/copis-logos/main-logo-metal-light.svg'),
     )
+    if (!patchDshRunningStatusRuntime(runtimeRoot)) throw new Error('官方 dsh 缺少 Chat 运行状态组件')
     if (!patchDshComposerHistoryRuntime(runtimeRoot)) throw new Error('官方 dsh 缺少 Composer 输入组件')
     validateDshClientRuntime(runtimeRoot)
     if (!isFile(join(runtimeRoot, DSH_RUNTIME_ENTRYPOINT))) {
