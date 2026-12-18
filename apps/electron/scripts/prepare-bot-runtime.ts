@@ -14,10 +14,11 @@ const route = join(electronDir, 'bot-mode', 'team-settings.mjs')
 const historyTool = join(electronDir, 'bot-mode', 'dsh-history-tool.mjs')
 const assistantCopy = join(electronDir, 'bot-mode', 'assistant-copy.mjs')
 const maisTheme = join(electronDir, 'bot-mode', 'mais-theme.css')
+const maisIcon = join(electronDir, 'bot-mode', 'mais-icon.svg')
 const stamp = createHash('sha256').update(`${revision}:${process.platform}:${process.arch}`)
   .update(readFileSync(import.meta.path))
   .update(readFileSync(patch)).update(readFileSync(route)).update(readFileSync(historyTool))
-  .update(readFileSync(assistantCopy)).update(readFileSync(maisTheme)).digest('hex')
+  .update(readFileSync(assistantCopy)).update(readFileSync(maisTheme)).update(readFileSync(maisIcon)).digest('hex')
 const stampPath = join(output, '.copis-build')
 const indexPath = join(output, 'app', 'ui', 'dist', 'index.html')
 
@@ -68,6 +69,12 @@ if (existsSync(indexPath) && existsSync(stampPath) && readFileSync(stampPath, 'u
     copyFileSync(route, join(staging, 'ds-bot', 'src', 'client', 'copis-team-settings.mjs'))
     copyFileSync(historyTool, join(staging, 'ds-bot', 'src', 'host', 'copis-dsh-history-tool.mjs'))
     copyFileSync(assistantCopy, join(staging, 'ds-bot', 'src', 'shared', 'copis-assistant-copy.mjs'))
+    // 注入主 Bot 默认 Mais SVG 图标（Host 与 Vite 客户端共享同一模块）
+    const maisIconDataUrl = `data:image/svg+xml;base64,${readFileSync(maisIcon).toString('base64')}`
+    writeFileSync(
+      join(staging, 'ds-bot', 'src', 'shared', 'copis-mais-icon.mjs'),
+      `// 由 prepare-bot-runtime 从 bot-mode/mais-icon.svg 自动生成\nexport const MAIN_BOT_ICON = ${JSON.stringify(maisIconDataUrl)}\n`,
+    )
     // 注入 Mais 视觉主题：在所有 DS-Bot 样式之后加载，只覆盖样式不改请求逻辑
     copyFileSync(maisTheme, join(staging, 'app', 'ui', 'src', 'copis-mais-theme.css'))
     const uiMain = join(staging, 'app', 'ui', 'src', 'main.js')

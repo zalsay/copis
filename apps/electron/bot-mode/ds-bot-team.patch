@@ -1,284 +1,50 @@
---- a/ds-bot/src/client/settings.js
-+++ b/ds-bot/src/client/settings.js
-@@ -1,3 +1,4 @@
-+import { isTeamSettingsPage } from './copis-team-settings.mjs'
- import { Component, createElement as h, useCallback, useEffect, useMemo, useRef, useState } from 'react'
- import { isMainOf } from './sources.js'
- import { ApiIcon, BlocksIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, CloseIcon, CompassIcon, ConnectorIcon, GlobeIcon, InfoIcon, KeyboardIcon, LayersIcon, MonitorIcon, OverviewIcon, PaletteIcon, PersonIcon, PhoneIcon, PlusIcon, PuzzleIcon, SearchIcon, SendIcon, ShieldIcon, SlidersIcon, TerminalIcon, WaveIcon, SETTINGS_ICONS } from './icons.js'
-@@ -59,46 +60,12 @@
- // parts shows them as discrete tabs; every existing openSettings(page, id) route resolves
- // to its group and opens its tab directly.
- const NAV_GROUPS = [
--  { id: 'overview', label: 'Overview', icon: 'overview', pages: [['overview', 'Overview']], section: 'top' },
--  { id: 'account', label: 'Account', icon: 'account', pages: [['account', 'Account']], section: 'main' },
--  { id: 'general', label: 'General', icon: 'general', pages: [['general', 'General'], ['shortcuts', 'Shortcuts']], section: 'main' },
--  { id: 'appearance', label: 'Appearance', icon: 'appearance', pages: [['appearance', 'Appearance']], section: 'main' },
--  {
--    id: 'models',
--    label: 'Models',
--    icon: 'models',
--    pages: [['models', 'Providers'], ['local-agents', 'Local agents'], ['bot-models', 'Bot models'], ['deepseek-services', 'DeepSeek services']],
--    section: 'main',
--  },
-   {
-     id: 'team',
-     label: 'Team',
-     icon: 'bots',
-     pages: [['bots', 'Bots'], ['groups', 'Group chats'], ['schedules', 'Scheduled tasks']],
-     section: 'main',
--  },
--  {
--    id: 'connect',
--    label: 'Connect',
--    icon: 'connectors',
--    pages: [['connectors', 'Connectors'], ['im', 'IM'], ['phone', 'Phone'], ['api', 'API']],
--    section: 'main',
--  },
--  {
--    id: 'tools',
--    label: 'Tools',
--    icon: 'capabilities',
--    pages: [['computer', 'Computer use'], ['browser', 'Browser'], ['web-search', 'Web search'], ['capabilities', 'Capabilities'], ['secrets', 'Secrets']],
--    section: 'main',
--  },
--  { id: 'plugins', label: 'Plugins', icon: 'plugins', pages: [['plugins', 'Plugins']], section: 'main' },
--  { id: 'usage', label: 'Usage', icon: 'usage', pages: [['usage', 'Usage']], section: 'main' },
--  {
--    id: 'about',
--    label: 'About DS Bot',
--    icon: 'about',
--    pages: [['about', 'About'], ['privacy', 'Privacy'], ['feedback', 'Feedback']],
--    section: 'last',
-   },
- ]
- 
-@@ -560,7 +527,7 @@
-   const [palette, setPalette] = useState(false)
-   const [paletteFailures, setPaletteFailures] = useState(0)
-   const [advancedToken, setAdvancedToken] = useState(0)
--  const [tour, setTour] = useState(() => (!leaving && (!page || page === 'overview' || page === 'general' || page === 'guide') && !id && canAutoStartTour() ? { mode: 'full', nonce: 1 } : null))
-+  const [tour, setTour] = useState(null)
-   const dialogRef = useRef(null)
-   const scrollRef = useRef(null)
-   const pluginsView = useRef(null)
-@@ -644,17 +611,10 @@
-   const hasWebSearch = hasSection(dsh, 'web-search')
-   const hasEngineDiagnostics = hasSection(dsh, 'engine-diagnostics')
-   const ownWindow = dsh?.ownWindow ?? (dsh === undefined)
--  const pageAvailable = key => (key !== 'models' || actions.providers !== undefined)
--    && (key !== 'deepseek-services' || actions.deepseekServices !== undefined)
--    && (key !== 'account' || hasAccount)
--    && (key !== 'web-search' || hasWebSearch)
--    && (key !== 'shortcuts' || ownWindow)
--  const groups = useMemo(() => NAV_GROUPS.map(group => ({
--    ...group,
--    pages: group.pages.filter(([key]) => pageAvailable(key)),
--  })).filter(group => group.pages.length > 0), [hasProviders, hasServices, hasAccount, hasWebSearch, ownWindow])
--
--  const extra = dshPages(dsh)
-+  const pageAvailable = isTeamSettingsPage
-+  const groups = NAV_GROUPS
-+  const extra = []
-+
-   const [rawSectionId, rawSubTarget] = typeof id === 'string' && (page === 'dsh' || page === 'plugins') ? id.split(':', 2) : [id, undefined]
-   const legacyAccount = hasAccount && page === 'dsh' && rawSectionId === 'account'
-   const legacyWebSearch = hasWebSearch && (
-@@ -686,7 +646,7 @@
-   // DSH's Plugins page (engine bundles, custom profile plugins, experimental toggles), one level into Plugins.
-   const enginePlugins = (legacyEnginePlugins || (resolvedPage === 'plugins' && rawSectionId === 'dsh' && !legacyDiag)) && hasSection(dsh, 'plugins')
-   const validPage = groups.some(group => group.pages.some(([key]) => key === resolvedPage))
--  const shown = section ? 'dsh' : validPage ? resolvedPage : 'overview'
-+  const shown = section ? 'dsh' : validPage ? resolvedPage : 'bots'
-   // A Bot or group deleted while its form is open leaves its page on the list.
-   const creatingBot = shown === 'bots' && id === 'new'
-   const bot = shown === 'bots' && id && !creatingBot ? roster.byId[id] : undefined
-@@ -697,7 +657,7 @@
-   const atHome = shown === 'overview'
-   const label = section ? section.label : creatingBot ? t('New Bot') : enginePlugins ? t('Engine plugins') : atHome && narrowNav ? t('Settings') : t(activeGroup.label)
-   // Phone width: the rail hides and Overview lists the pages, so each page leads back there.
--  const back = bot || creatingBot ? t('Back to Bots') : room ? t('Back to group chats') : usageFocus ? t('All usage') : providerRoute ? t('Back to models') : enginePlugins ? t('Back to Plugins') : narrowNav && !atHome ? t('Settings') : null
-+  const back = bot || creatingBot ? t('Back to Bots') : room ? t('Back to group chats') : usageFocus ? t('All usage') : providerRoute ? t('Back to models') : enginePlugins ? t('Back to Plugins') : null
-   const goBack = () => actions.openSettings(depth > 0 || usageFocus ? shown : 'overview')
-   const navKey = section ? `dsh:${section.id}` : activeGroup.id
-   const nav = useGlide(navKey, { axis: 'y' })
---- a/ds-bot/src/client/settings-palette.js
-+++ b/ds-bot/src/client/settings-palette.js
-@@ -177,7 +177,7 @@
-         movers.length > 0 ? { id: `switch:${entry.ref}`, kind: 'action', title: t('Switch Bots to {model}…', { model: name }), meta: t('Bot models'), page: 'bot-models', target: entry.ref } : null,
-       ].filter(Boolean)
-     })
--  return [...settings, ...bots, ...rooms, ...models]
-+  return [...settings, ...bots, ...rooms, ...models.filter(hit => pageAvailable(hit.page))]
- }
- 
- const KIND_TITLES = { setting: 'Settings', bot: 'Bots', room: 'Group chats', model: 'Models', action: 'Models' }
---- a/ds-bot/src/client/team-core/actions.js
-+++ b/ds-bot/src/client/team-core/actions.js
-@@ -1,3 +1,4 @@
-+import { teamSettingsRoute } from '../copis-team-settings.mjs'
- // Shared team action orchestration, update polling, Bot browser bridge actions,
- // navigation helpers, and computer-use desktop bridge shared by both hosts.
- import { createBotBrowsers, serveBrowserReads } from '../bot-browsers.js'
-@@ -47,7 +48,11 @@
-   }
-   const clearShortcutsPatch = state => (state.shortcuts ? { shortcuts: false } : {})
-   // `id` opens one Bot (page 'bots') or one group chat (page 'groups').
--  const openSettings = (page = 'general', id = null) => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), settings: { page, id }, menu: null, palette: null, newChat: null })) }
-+  const openSettings = (page, id) => {
-+    const settings = teamSettingsRoute(page, id)
-+    if (settings === null) return
-+    ui.set(state => ({ ...state, ...clearShortcutsPatch(state), settings, menu: null, palette: null, newChat: null }))
-+  }
-   const MAX_TURN_CLOCK_SESSIONS = 40
-   const turnClockOrder = new Set()
-   const setTurnClock = (state, sessionId, turns) => {
-@@ -157,17 +162,12 @@
-     // Opening the conversation would move focus to its composer and blur the name field.
-     renameBot: (id) => { ui.set(state => ({ ...state, details: id, view: 'details', renaming: true, tab: null, panelYield: yieldTo(state, 'details') })) },
-     openSettings,
--    // DS Bot's own Models page: the providers DSH serves, their keys and models.
--    openModels: () => openSettings('models'),
-     closeSettings: () => { ui.set(state => (state.settings ? { ...state, settings: null } : state)) },
-     openReleaseNotes: (options = {}) => { ui.set(state => ({ ...state, releaseNotes: { mode: 'manual', current: options?.current ?? null, notesUrl: options?.notesUrl ?? null }, menu: null, palette: null })) },
-     closeReleaseNotes: () => { ui.set(state => (state.releaseNotes ? { ...state, releaseNotes: null } : state)) },
-     claimReleaseNotes: version => after(call('release-notes-claim', { version })),
-     openMemory: (id) => { ui.set(state => ({ ...state, memory: id, menu: null, palette: null })) },
-     closeMemory: () => { ui.set(state => (state.memory ? { ...state, memory: null } : state)) },
--    openConnectors: () => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), settings: { page: 'connectors', id: null }, menu: null, palette: null, newChat: null })) },
--    hasPlugins: () => true,
--    openPlugins: (focus = null) => openSettings('plugins', focus),
-     signIn: () => ui.set(state => ({ ...state, signIn: (state.signIn ?? 0) + 1 })),
-     closeSignIn: () => ui.set(state => ({ ...state, signIn: null })),
-     learningAnswer: (id, approve) => after(call('learning-answer', { id, approve })),
---- a/ds-bot/src/client/team-core/store.js
-+++ b/ds-bot/src/client/team-core/store.js
-@@ -6,7 +6,6 @@
- import { migrateReactionKeys } from '../reaction-key.js'
- import { noteLeft, setUnread, sharedMap, toggleReaction } from '../shared-map.js'
- import { migrateStorage, STORAGE } from '../storage.js'
--import { readMode } from '../surface.js'
- import { createSource, EMPTY_ROSTER, partForRoster, seenKeyOf } from './roster.js'
- 
- const NO_WORK = { bots: {}, approvals: [] }
-@@ -98,7 +97,7 @@
-     collapsedWidth: 0,
-     collapsed: false,
-   })
--  const surface = createSource({ mode: readMode(), ...(surfaceExtra ?? {}) })
-+  const surface = createSource({ mode: 'bot', ...(surfaceExtra ?? {}) })
- 
-   const activity = createSource({})
-   const work = createSource(NO_WORK)
---- a/ds-bot/src/client/schedules.js
-+++ b/ds-bot/src/client/schedules.js
-@@ -341,9 +341,8 @@
-   }
-   return h('div', { className: 'bt-set-card bt-task-off' },
-     h('span', { className: 'bt-task-off-mark' }, h(ClockIcon)),
--    h('span', { className: 'bt-task-off-title' }, t('Turn on Automation tasks in DSH')),
--    h('span', { className: 'bt-set-hint' }, t('Switch on Automation tasks on the Plugins page in Settings.')),
--    h('button', { type: 'button', className: 'bt-soft bt-soft-sm', 'data-tour': 'open-plugins', onClick: () => actions.openSettings('dsh', 'plugins') }, t('Open Plugins')))
-+    h('span', { className: 'bt-task-off-title' }, t('Scheduled tasks are off')),
-+    h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => onRetry?.() }, t('Refresh status')))
- }
- 
- // A plain `start` opens the create form for that Bot or group chat; the
-@@ -438,7 +437,7 @@
-                   ? h('button', { type: 'button', className: 'bt-send bt-soft-sm', disabled: enabling || readOnly, onClick: enable }, enabling ? t('Turning on…') : t('Turn on scheduled tasks'))
-                   : view.reason === 'error'
-                     ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => actions.openSettings('schedules', bot.id) }, t('Scheduled tasks'))
--                    : h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => actions.openSettings('dsh', 'plugins') }, t('Open Plugins'))),
-+                    : null),
-             enableError ? h('div', { key: 'err', className: 'bt-set-row bt-task-failed', role: 'alert' }, h('span', { className: 'bt-danger bt-set-hint' }, enableError)) : null,
-           ]
-         : [
---- a/ds-bot/src/client/sidebar.js
-+++ b/ds-bot/src/client/sidebar.js
-@@ -15,7 +15,7 @@
- import { reducedMotion } from './activity-row.js'
- import { Shimmer, workPhrase } from './cells.js'
- import { SPRING_GLIDE, SPRING_POP, SPRING_SHAPE, SPRING_SLIDE, SPRING_TAP, liveSprings, stepMenuFocus, useLinger, useViewport, viewBottom } from './motion.js'
--import { hostText, t } from './i18n.js'
-+import { hostText, language, t } from './i18n.js'
- import { clientErrors } from './diagnostics.js'
- import { showsDshRow } from './dsh-offer.js'
- import { quietly } from './diagnostics.js'
-@@ -153,7 +153,7 @@
-     h(BotAvatar, { bot, size: 60, state, main: true }),
-     alert && !active && state !== 'alert' ? h('span', { className: 'bt-dot bt-dot-wait', 'aria-hidden': true }) : null,
-     h('span', { className: 'bt-tile-name' }, bot.name),
--    bot.role ? h('span', { className: 'bt-chip' }, bot.role) : null))
-+    bot.role ? h('span', { className: 'bt-tile-role' }, bot.role) : null))
-   }
-   return h('button', {
-     type: 'button', className: 'bt-row', 'aria-label': label, 'aria-current': active ? 'page' : undefined,
-@@ -1143,12 +1143,19 @@
-         h('span', { className: 'bt-rail-sep', 'aria-hidden': true }))
-   // The foot stands in for the shell's hidden footer: the account avatar, and on
-   // the rail the inbox and new-chat buttons above it.
-+  const returnToCreation = globalThis.dsBotApp?.returnToCreation
-+  const returnLabel = /^zh-(TW|HK|Hant)\b/i.test(language()) ? '返回創造模式'
-+    : /^zh\b/i.test(language()) ? '返回创造模式' : 'Return to Creation mode'
-+  const returnButton = returnToCreation ? h('button', {
-+    type: 'button', className: 'bt-account', 'aria-label': returnLabel, title: returnLabel, onClick: () => returnToCreation(),
-+  }, h('span', { className: 'bt-you', 'aria-hidden': true }, h(SwitchIcon))) : null
-   const foot = wideContent
--    ? h('div', { className: 'bt-leftcol-foot' }, h(AccountLauncher, { seat: false, actions }), h(PluginsButton, { actions }), props.renderFooterActions?.(wideContent))
-+    ? h('div', { className: 'bt-leftcol-foot' }, h(AccountLauncher, { seat: false, actions }), returnButton, h(PluginsButton, { actions }), props.renderFooterActions?.(wideContent))
-     : h('div', { className: 'bt-leftcol-foot bt-leftcol-foot-rail' },
-         h(InboxEntry, { roster, open: inboxOpen, rail: true, actions: rowActions }),
-         h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),
-         h(AccountLauncher, { seat: false, actions }),
-+        returnButton,
-         h(PluginsButton, { actions }),
-         props.renderFooterActions?.(wideContent))
-   const content = h('div', { className: wideContent ? 'bt-side' : 'bt-side bt-rail', onKeyDown: typeToSearch },
-@@ -1183,7 +1190,7 @@
-         onDropSec,
-       }))),
-     foot)
--  const hideTitleToggle = props.hideTitleToggle === true
-+  const hideTitleToggle = props.hideTitleToggle === true || mode !== 'hidden'
-   return h(Fragment, null,
-     hideTitleToggle ? null : h(TitleToggle, { hidden: mode === 'hidden', mode, onToggle }),
-     shown === 'hidden' ? null : h(LeftColumn, { columnRef: leftColRef, mode: shown, width: ourWidth, onGrip: startDrag, leaving }, content))
-@@ -1386,19 +1393,10 @@
-     setSignOutError('')
-     setBusy(false)
-   }, [open])
--  const openModels = actions.openModels
--  const groups = [
--    [
--      [t('Usage'), GaugeIcon, () => actions.openSettings('usage')],
--      openModels ? [t('Models and API keys'), SlidersIcon, () => openModels()] : null,
--      [t('Connectors'), ConnectorIcon, () => actions.openConnectors()],
--      [t('Scheduled tasks'), ClockIcon, () => (typeof actions.selectPanel === 'function' ? actions.selectPanel('schedules') : actions.openSettings('schedules'))],
--      [t('Settings'), GearIcon, () => actions.openSettings('overview')],
--    ].filter(Boolean),
--    typeof actions.setSurface === 'function' ? [[t('Classic Agent mode'), SwitchIcon, () => actions.setSurface('agent')]] : null,
--  ].filter(Boolean)
--  if (signedIn) groups.push([[accountT('signOut'), SignOutIcon, askSignOut, undefined, true]])
--  else if (signedOut) groups.push([[t('Sign in to DeepSeek'), SignInIcon, () => actions.signIn()]])
-+  const groups = [[
-+    [t('Scheduled tasks'), ClockIcon, () => actions.openSettings('schedules')],
-+    [t('Settings'), GearIcon, () => actions.openSettings()],
-+  ]]
-   return h(Fragment, null,
-     h('button', { ref: button, type: 'button', className: 'bt-account', 'aria-label': t('Account'), 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: toggle },
-       h('span', { className: 'bt-you', 'aria-hidden': true }, h(GearIcon))),
---- a/ds-bot/src/client/styles.js
-+++ b/ds-bot/src/client/styles.js
-@@ -79,6 +79,7 @@
- .bt-tile:hover{background:var(--bt-hover)}
- .bt-tile[aria-current=page]{background:var(--bt-active)}
- .bt-tile-name{font-size:13px;line-height:18px;font-weight:500;max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-+.bt-tile-role{font-size:11px;line-height:16px;color:var(--bt-ink-2);white-space:nowrap;max-width:92px;overflow:hidden;text-overflow:ellipsis}
- .bt-chip{font-size:11px;line-height:16px;padding:1px 7px;border-radius:999px;background:var(--bt-tag-bg);border:.5px solid var(--bt-line);color:var(--bt-ink-2);white-space:nowrap;max-width:92px;overflow:hidden;text-overflow:ellipsis}
- .bt-row{display:flex;align-items:center;gap:8px;min-height:54px;padding:8px;border:0;border-radius:12px;background:transparent;color:var(--bt-ink);text-align:left;cursor:pointer;width:100%;box-sizing:border-box;font-family:inherit;transition:background-color .12s ease}
- .bt-row:hover{background:var(--bt-hover)}
+diff --git a/app/ui/index.html b/app/ui/index.html
+index 24ad3e7c7..4c46b4fad 100644
+--- a/app/ui/index.html
++++ b/app/ui/index.html
+@@ -4,7 +4,7 @@
+ <meta charset="utf-8">
+ <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*; frame-src 'self' blob:; connect-src 'self'">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+-<title>DS Bot</title>
++<title>Copis 助理</title>
+ <link rel="stylesheet" href="./src/composer.css">
+ </head>
+ <body>
+diff --git a/app/ui/src/app.css b/app/ui/src/app.css
+index 76a47f591..3e5e6480d 100644
+--- a/app/ui/src/app.css
++++ b/app/ui/src/app.css
+@@ -20,8 +20,14 @@ body[data-ds-dark-theme]{color-scheme:dark}
+ :root{--dsb-band:52px;--bt-overlay-top:calc(var(--dsb-band) + 8px)}
+ .dsb-band{position:absolute;inset:0 0 auto;height:var(--dsb-band);pointer-events:none;-webkit-app-region:drag;app-region:drag}
+ .dsb-frame :is(button,a,input,textarea,select,label,[role=button]),body>:not(#root){-webkit-app-region:no-drag;app-region:no-drag}
+-/* The sidebar portals after the toggle, so its drag bounds must start past the toggle. */
+-html[data-windows-titlebar] body .bt-leftcol:not([data-left=rail]) .bt-side-top{margin-left:calc(var(--bt-caption-start,0px) + 34px);padding-left:0}
++/* 左栏顶栏的控件避开 macOS 原生按钮。 */
++html[data-mac][data-windows-titlebar]:not([data-fullscreen]){--bt-caption-start:76px}
++html[data-windows-titlebar] body .bt-leftcol:not([data-left=rail]) .bt-side-top{margin-left:var(--bt-caption-start,0px);padding-left:0}
++html[data-windows-titlebar] .bt-leftcol .bt-side-collapse{display:inline-flex}
++/* 左栏完全隐藏时，给展开按钮留出点击空间。 */
++body:has(>.bt-title-toggle[data-left=hidden]) .dsb-frame[data-surface=bot] .dsb-head,
++.dsb-frame[data-surface=bot] .dsb-main:has(.dsb-mobile-menu) .dsb-head{padding-left:calc(52px + var(--bt-caption-start,0px))}
++html[data-windows-titlebar]:not([data-mac],[data-fullscreen]) .dsb-frame[data-surface=bot] .dsb-head{padding-right:max(0px,calc(100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,100vw)))}
+ /* Full-window app-shell modals and scrims cover the caption band, so body > :not(#root)
+    no-drag would otherwise prevent moving the window while they are open. Keep a top drag
+    strip on each layer (or on the scrim child when present, since Chromium collects app-region
+diff --git a/app/ui/src/app.js b/app/ui/src/app.js
+index 378bec441..d9371a6bb 100644
 --- a/app/ui/src/app.js
 +++ b/app/ui/src/app.js
-@@ -24,7 +24,6 @@
+@@ -1,6 +1,6 @@
+ import { Component, createElement as h, Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+ import { createPortal } from 'react-dom'
+-import { maskOf } from '../../../ds-bot/src/client/characters.js'
++import { MAIN_LOOK, maskOf } from '../../../ds-bot/src/client/characters.js'
+ import { sendsOnEnter } from '../../../ds-bot/src/client/enter-key.js'
+ import { ErrorToast } from '../../../ds-bot/src/client/feedback.js'
+ import { HeaderPill } from '../../../ds-bot/src/client/header.js'
+@@ -24,7 +24,6 @@ import { readAppearance } from '../../../ds-bot/src/shared/appearance.js'
  import { paintMode } from './mode.js'
  import { Chat } from './chat.js'
  import { AgentEmptyHero, ClassicHeader, ClassicSidebar } from './classic-sidebar.js'
@@ -286,7 +52,18 @@
  import { ChatErrorBoundary } from './error-boundary.js'
  import { getAppLocale } from './locale.js'
  import { pluginRuntime, usePluginPage } from './plugin-runtime.js'
-@@ -360,14 +359,6 @@
+@@ -224,7 +223,9 @@ function useMentionMarkStyles(bots) {
+       const look = lookOf(bot)
+       let mark
+       if (look.image) {
+-        mark = `${anchor}::before{background:center/cover url("${look.image}");-webkit-mask:none;mask:none;border-radius:50%}`
++        mark = look.image === MAIN_LOOK.image
++          ? `${anchor}::before{background:center/contain no-repeat url("${look.image}");-webkit-mask:none;mask:none;border-radius:0}`
++          : `${anchor}::before{background:center/cover url("${look.image}");-webkit-mask:none;mask:none;border-radius:50%}`
+       } else {
+         const mask = maskOf(look.shape)
+         let varName = shapeVars.get(mask)
+@@ -360,14 +361,6 @@ export function App({ initialTeam } = {}) {
        void actions.refreshLocale?.()
      })
    }, [actions])
@@ -301,7 +78,7 @@
    const isNarrow = useNarrowViewport()
    const [drawerOpen, setDrawerOpen] = useState(false)
    const [sidebarPanelId, setSidebarPanelId] = useState(null)
-@@ -443,7 +434,7 @@
+@@ -443,7 +436,7 @@ export function App({ initialTeam } = {}) {
      openAgent: (...args) => { closeSidebarPanel(); closeDrawer(); return actions.openAgent?.(...args) },
      openAgentSession: (...args) => { closeSidebarPanel(); closeDrawer(); return actions.openAgentSession?.(...args) },
      newAgentSession: (...args) => { closeSidebarPanel(); closeDrawer(); return actions.newAgentSession?.(...args) },
@@ -310,7 +87,7 @@
      openSettings: (...args) => { closeDrawer(); return actions.openSettings(...args) },
      selectPanel: (...args) => { closeDrawer(); return actions.selectPanel(...args) },
      openNewChat: (...args) => { closeDrawer(); return actions.openNewChat(...args) },
-@@ -972,14 +963,13 @@
+@@ -972,14 +965,13 @@ export function App({ initialTeam } = {}) {
          ? h('div', { className: 'dsb-classic-none' }, h(AgentEmptyHero, { actions, readOnly, noSession: true }))
          : (rosterReady ? h('div', { className: 'bt-empty' }, t('Setting up your Main Bot…')) : null)))),
    h(Contain, { onError: closeOverlays },
@@ -326,9 +103,131 @@
        onClose: actions.closeShortcuts,
      }) : null,
      h(ShellOverlayHost, { registry: slots, views })),
+diff --git a/app/ui/src/chat-transcript.js b/app/ui/src/chat-transcript.js
+index cdfe66f80..5144155af 100644
+--- a/app/ui/src/chat-transcript.js
++++ b/app/ui/src/chat-transcript.js
+@@ -463,7 +463,7 @@ const PendingUserRows = memo(function PendingUserRows({ items, sessionId, classi
+ })
+ 
+ const TRANSCRIPT_ROSTER_FIELDS = [
+-  'bots', 'byId', 'rooms', 'roomsById', 'agentOf', 'prefs', 'workspace',
++  'bots', 'byId', 'mainBotId', 'rooms', 'roomsById', 'agentOf', 'prefs', 'workspace',
+   'api', 'apiVia', 'imVia',
+   'exchangeTurns', 'questions', 'views', 'closedCards', 'secrets', 'secretRequests',
+   'connectors', 'connectorRequests', 'mailRequests', 'learning', 'learningSettled',
+diff --git a/app/ui/src/lazy-client/model-menu-lazy.js b/app/ui/src/lazy-client/model-menu-lazy.js
+index 48effa109..ba8bc0a30 100644
+--- a/app/ui/src/lazy-client/model-menu-lazy.js
++++ b/app/ui/src/lazy-client/model-menu-lazy.js
+@@ -14,7 +14,7 @@ const LazyModelChoiceDock = createRetryableLazy(loadMod, m => m.ModelChoiceDock)
+ const LazyDeepSeekSignIn = createRetryableLazy(loadMod, m => m.DeepSeekSignIn)
+ const LazyModelKeyCard = createRetryableLazy(loadMod, m => m.ModelKeyCard)
+ 
+-export const manageModels = actions => actions.openModels ?? (actions.openSettings ? () => actions.openSettings('models') : undefined)
++export const manageModels = actions => actions.openModels
+ 
+ export function ModelKeyCard(props) {
+   return h(Suspense, { fallback: null }, h(LazyModelKeyCard, props))
+diff --git a/app/ui/src/main.js b/app/ui/src/main.js
+index 40cf779e1..382582445 100644
+--- a/app/ui/src/main.js
++++ b/app/ui/src/main.js
+@@ -7,7 +7,6 @@ import { createLocale, setAppLocaleService } from './locale.js'
+ import { App } from './app.js'
+ import { openSessionFollow } from './api.js'
+ import { startInitialStatePrefetch } from './boot-prefetch.js'
+-import { registerEngineSettingsPlugin } from './engine-settings-bridge.js'
+ import { ChatErrorBoundary } from './error-boundary.js'
+ import { registerMathStyleLoader } from './math-render.js'
+ import { paintMode } from './mode.js'
+@@ -76,7 +75,6 @@ pluginRuntime.use({
+     return { apply: () => mod.registerClassicPlanView(slots) }
+   },
+ })
+-registerEngineSettingsPlugin(pluginRuntime, { pages: ['settings'] })
+ globalThis.dsBotPlugins = pluginRuntime
+ document.documentElement.lang = guessedLang
+ // Mark desktop runtime so shared DS Bot views skip DSH plugin-only document.body style writes.
+diff --git a/app/ui/src/session-transcript.js b/app/ui/src/session-transcript.js
+index afca74627..9b1f4ec4e 100644
+--- a/app/ui/src/session-transcript.js
++++ b/app/ui/src/session-transcript.js
+@@ -6,8 +6,9 @@
+ import { PartialArguments } from '@deepseek-ai/dsh-util-values'
+ import { t } from '../../../ds-bot/src/client/i18n.js'
+ import { transcriptOf, writingBlocks } from '../../../ds-bot/src/client/session-log.js'
+-import { contentText, isHiddenTurn, reminderPrompts, stripToolCallTags } from '../../../ds-bot/src/client/text.js'
++import { contentText, isHiddenTurn, reminderPrompts, stripToolCallTags, stripReasoning } from '../../../ds-bot/src/client/text.js'
+ import { contentParts, viaOf } from '../../../ds-bot/src/client/user-message.js'
++import { appendChiefProjectGuidance } from '../../../ds-bot/src/shared/copis-assistant-copy.mjs'
+ 
+ const ACTIVITY_PREFIX = '▸ '
+ const HIDDEN_BOT_ROLES = new Set(['kickoff', 'room', 'goal', 'task-handoff', 'handback', 'secret'])
+@@ -277,7 +278,7 @@ export function extractTurnFacts(events, { roster, sessionId } = {}) {
+       const content = Array.isArray(event.data?.message?.content) ? event.data.message.content : []
+       const text = content
+         .filter(block => block?.type === 'text' && typeof block.text === 'string' && block.text.trim() !== '')
+-        .map(block => stripToolCallTags(block.text))
++        .map(block => stripReasoning(stripToolCallTags(block.text)))
+         .filter(part => part.trim() !== '')
+         .join('\n\n')
+       if (text !== '') lastAssistantText.set(turn, text)
+@@ -345,7 +346,7 @@ function apiTokensKey(tokens) {
+ 
+ function committedRosterVersion(roster, sessionId) {
+   const sid = sessionId ?? ''
+-  return `${sid}\u0001${stableValueKey(sid ? roster?.exchangeTurns?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.closedCards?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.apiVia?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.imVia?.[sid] : undefined)}\u0001${apiTokensKey(roster?.api?.tokens)}`
++  return `${sid}\u0001${sid === roster?.mainBotId}\u0001${stableValueKey(sid ? roster?.exchangeTurns?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.closedCards?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.apiVia?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.imVia?.[sid] : undefined)}\u0001${apiTokensKey(roster?.api?.tokens)}`
+ }
+ 
+ function committedRowsOf(events, roster, sessionId) {
+@@ -376,6 +377,8 @@ function buildCommittedRows(events, roster, sessionId) {
+   const turnStarts = new Map()
+   const turnReasoningTotals = new Map()
+   const startsAtZero = events[0]?.seq === 0
++  let firstChiefReply = Boolean(sessionId && sessionId === roster?.mainBotId)
++  let sawKickoff = false
+   let minSeenTurn
+   let currentTurn
+   let currentStep
+@@ -575,6 +578,7 @@ function buildCommittedRows(events, roster, sessionId) {
+     }
+ 
+     if (item.type === 'user/message') {
++      if (item.data?.source?.kind === 'bot' && item.data.source.role === 'kickoff') sawKickoff = true
+       const row = classifyUserMessage(item, { turn: item.data?.turn ?? currentTurn, roster, sessionId })
+       if (row !== null) rows.push(row)
+       continue
+@@ -597,8 +601,13 @@ function buildCommittedRows(events, roster, sessionId) {
+       }
+       const texts = content
+         .filter(block => block?.type === 'text' && typeof block.text === 'string')
+-        .map(block => stripToolCallTags(block.text))
++        .map(block => stripReasoning(stripToolCallTags(block.text)))
+         .filter(text => text.trim() !== '')
++      if (firstChiefReply && texts.length > 0) {
++        firstChiefReply = false
++        // 已有问候仅在历史消息渲染时补齐，保留原始会话记录。
++        if (sawKickoff && texts.length === 1) texts[0] = appendChiefProjectGuidance(texts[0])
++      }
+       if (reasoning !== '' || activity.length > 0 || texts.length > 0 || images.length > 0) {
+         const row = {
+           kind: 'assistant',
+@@ -851,7 +860,7 @@ function writingRows(log, committed, roster, sessionId) {
+   const priorReasoningMs = priorBucket?.timed ? priorBucket.ms : 0
+   const texts = writing
+     .filter(block => block?.type === 'text' && typeof block.text === 'string')
+-    .map(block => stripToolCallTags(block.text))
++    .map(block => stripReasoning(stripToolCallTags(block.text)))
+     .filter(text => text.trim() !== '')
+   if (reasoning !== '' || activity.length > 0 || texts.length > 0 || images.length > 0) {
+     rows.push({
+diff --git a/app/ui/src/team.js b/app/ui/src/team.js
+index 6186f51ce..3691219a5 100644
 --- a/app/ui/src/team.js
 +++ b/app/ui/src/team.js
-@@ -495,80 +495,11 @@
+@@ -495,80 +495,11 @@ export function createTeam() {
          openWorkspaceTab(id)
          return
        }
@@ -410,139 +309,31 @@
      openSession: (id, message) => {
        if (isAgentSessionId(id)) {
          actions.openAgentSession(id)
---- a/app/ui/src/main.js
-+++ b/app/ui/src/main.js
-@@ -7,7 +7,6 @@
- import { App } from './app.js'
- import { openSessionFollow } from './api.js'
- import { startInitialStatePrefetch } from './boot-prefetch.js'
--import { registerEngineSettingsPlugin } from './engine-settings-bridge.js'
- import { ChatErrorBoundary } from './error-boundary.js'
- import { registerMathStyleLoader } from './math-render.js'
- import { paintMode } from './mode.js'
-@@ -76,7 +75,6 @@
-     return { apply: () => mod.registerClassicPlanView(slots) }
-   },
- })
--registerEngineSettingsPlugin(pluginRuntime, { pages: ['settings'] })
- globalThis.dsBotPlugins = pluginRuntime
- document.documentElement.lang = guessedLang
- // Mark desktop runtime so shared DS Bot views skip DSH plugin-only document.body style writes.
---- a/ds-bot/src/client/model-menu.js
-+++ b/ds-bot/src/client/model-menu.js
-@@ -741,7 +741,7 @@
- }
+diff --git a/app/ui/src/window-title.js b/app/ui/src/window-title.js
+index 3e545742e..80fb83480 100644
+--- a/app/ui/src/window-title.js
++++ b/app/ui/src/window-title.js
+@@ -1,6 +1,6 @@
+ import { useEffect } from 'react'
  
- // Where the providers are set up: the Models page of Settings.
--export const manageModels = actions => actions.openModels ?? (actions.openSettings ? () => actions.openSettings('models') : undefined)
-+export const manageModels = actions => actions.openModels
+-export const APP_TITLE = 'DS Bot'
++export const APP_TITLE = 'Copis 助理'
+ const CONTROL_CHARS = /[\u0000-\u001f\u007f]+/gu
  
- // Ways to get a first model. The DeepSeek sign-in exists only where the shell carries
- // its account plugin; the API key uses the shell's own editor.
---- a/app/ui/src/lazy-client/model-menu-lazy.js
-+++ b/app/ui/src/lazy-client/model-menu-lazy.js
-@@ -14,7 +14,7 @@
- const LazyDeepSeekSignIn = createRetryableLazy(loadMod, m => m.DeepSeekSignIn)
- const LazyModelKeyCard = createRetryableLazy(loadMod, m => m.ModelKeyCard)
- 
--export const manageModels = actions => actions.openModels ?? (actions.openSettings ? () => actions.openSettings('models') : undefined)
-+export const manageModels = actions => actions.openModels
- 
- export function ModelKeyCard(props) {
-   return h(Suspense, { fallback: null }, h(LazyModelKeyCard, props))
---- a/app/ui/src/app.css
-+++ b/app/ui/src/app.css
-@@ -20,8 +20,14 @@
- :root{--dsb-band:52px;--bt-overlay-top:calc(var(--dsb-band) + 8px)}
- .dsb-band{position:absolute;inset:0 0 auto;height:var(--dsb-band);pointer-events:none;-webkit-app-region:drag;app-region:drag}
- .dsb-frame :is(button,a,input,textarea,select,label,[role=button]),body>:not(#root){-webkit-app-region:no-drag;app-region:no-drag}
--/* The sidebar portals after the toggle, so its drag bounds must start past the toggle. */
--html[data-windows-titlebar] body .bt-leftcol:not([data-left=rail]) .bt-side-top{margin-left:calc(var(--bt-caption-start,0px) + 34px);padding-left:0}
-+/* 左栏顶栏的控件避开 macOS 原生按钮。 */
-+html[data-mac][data-windows-titlebar]:not([data-fullscreen]){--bt-caption-start:76px}
-+html[data-windows-titlebar] body .bt-leftcol:not([data-left=rail]) .bt-side-top{margin-left:var(--bt-caption-start,0px);padding-left:0}
-+html[data-windows-titlebar] .bt-leftcol .bt-side-collapse{display:inline-flex}
-+/* 左栏完全隐藏时，给展开按钮留出点击空间。 */
-+body:has(>.bt-title-toggle[data-left=hidden]) .dsb-frame[data-surface=bot] .dsb-head,
-+.dsb-frame[data-surface=bot] .dsb-main:has(.dsb-mobile-menu) .dsb-head{padding-left:calc(52px + var(--bt-caption-start,0px))}
-+html[data-windows-titlebar]:not([data-mac],[data-fullscreen]) .dsb-frame[data-surface=bot] .dsb-head{padding-right:max(0px,calc(100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,100vw)))}
- /* Full-window app-shell modals and scrims cover the caption band, so body > :not(#root)
-    no-drag would otherwise prevent moving the window while they are open. Keep a top drag
-    strip on each layer (or on the scrim child when present, since Chromium collects app-region
-diff --git a/ds-bot/src/host/tools.js b/ds-bot/src/host/tools.js
---- a/ds-bot/src/host/tools.js
-+++ b/ds-bot/src/host/tools.js
-@@ -31,6 +31,7 @@
- import { viewCardText } from './parts.js'
- import { checkShownView, showViewDescription, showViewParameters } from 'deep-view/core'
- import { BUILTIN_PACKS, install as installBuiltinPacks } from './builtin-packs.js'
-+import { COPIS_DSH_HISTORY_TOOL, COPIS_DSH_PROJECTS_TOOL, canReadCopisDshHistory, canUseCopisDshProjects, createCopisDshHistoryTool, createCopisDshProjectsTool, resolveCopisDshProject } from './copis-dsh-history-tool.mjs'
-
- export const output = { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] }
- export const GROUP_REF = { type: 'string', required: true, description: 'Exact group chat name from list_bots' }
-@@ -195,6 +196,10 @@
- export function install(rt) {
-   const { ctx, state } = rt
-   installBuiltinPacks(rt)
-+  const dshHistoryEnabled = process.env.COPIS_DSH_HISTORY_ENABLED === '1'
-+  if (dshHistoryEnabled) {
-+    rt.teamTools.push(defineTool(createCopisDshHistoryTool(rt)), defineTool(createCopisDshProjectsTool(rt)))
-+  }
-
-   const hasCoordDb = () => rt.coordDb != null && !rt.coordDb.isClosed?.()
-   const writableCoordDb = () => hasCoordDb() && rt.coordDb.readonly !== true && rt.readOnly?.() === undefined
-@@ -1205,6 +1210,9 @@
-       model: { type: 'string', description: 'Model the Bot runs on, as provider/model or a model id. Only when the user names one; otherwise the team default model from DS Bot settings, or the model you run on.' },
-       effort: { type: 'string', description: 'Thinking level for the model, as list_bot_models shows it. Only when the user names one.' },
-       work_dir: WORK_DIR_PARAM,
-+      ...(dshHistoryEnabled ? {
-+        project_id: { type: 'string', description: 'Copis Creation project ID from copis_dsh_projects. In the Main Bot private chat, use this in place of work_dir to reuse the project folder.' },
-+      } : {}),
-       section: SECTION_PARAM,
-       avatar: AVATAR_PARAM,
-     },
-@@ -1216,7 +1224,10 @@
-       if (badRole) return `Could not create the Bot: ${badRole}`
-       try {
-         const avatar = args.avatar ? await readPhoto(args.avatar, exec) : undefined
--        const workDir = args.work_dir ? await rt.cleanWorkDir(args.work_dir) : undefined
-+        const folder = dshHistoryEnabled && args.project_id !== undefined
-+          ? await resolveCopisDshProject(rt, args, exec)
-+          : args.work_dir
-+        const workDir = folder ? await rt.cleanWorkDir(folder) : undefined
-         const name = String(args.name ?? '').trim()
-         await rt.approveFolder(exec, { path: workDir, who: { en: `the new Bot ${name}`, zh: `新 Bot ${name} ` } })
-         const creator = callerBot(exec)
-@@ -1939,7 +1950,7 @@
-   const scopeKeyOf = (id) => {
-     const s = scopeOf(id)
-     const hideTaskTools = s.isTask && !s.preserveTaskPrefix
--    return `${s.main ? 1 : 0}:${s.main && mainGroupToolsAvailable(id, s) ? 1 : 0}:${s.inRoom ? 1 : 0}:${(s.isGroup || s.hasTaskRoom) ? 1 : 0}:${hideTaskTools ? 1 : 0}:${hideTaskTools && s.hasTaskRoom ? 1 : 0}:${s.hasPacks ? 1 : 0}`
-+    return `${s.main ? 1 : 0}:${s.main && mainGroupToolsAvailable(id, s) ? 1 : 0}:${s.inRoom ? 1 : 0}:${(s.isGroup || s.hasTaskRoom) ? 1 : 0}:${hideTaskTools ? 1 : 0}:${hideTaskTools && s.hasTaskRoom ? 1 : 0}:${s.hasPacks ? 1 : 0}:${dshHistoryEnabled && canReadCopisDshHistory(rt, id) ? 1 : 0}`
-   }
-
-   const hiddenTeamToolsFor = (id) => {
-@@ -1947,6 +1958,8 @@
-     if (!rt.isBotSession(id)) return hidden
-     const s = scopeOf(id)
-     hidden.add(RELAY_ONLY_TOOL)
-+    if (dshHistoryEnabled && !canReadCopisDshHistory(rt, id)) hidden.add(COPIS_DSH_HISTORY_TOOL)
-+    if (dshHistoryEnabled && !canUseCopisDshProjects(rt, id)) hidden.add(COPIS_DSH_PROJECTS_TOOL)
-     if (!s.main) {
-       for (const name of MAIN_ONLY_TOOLS) hidden.add(name)
-       if (!s.inRoom) {
+ export function formatWindowTitle(name) {
 diff --git a/ds-bot/index.js b/ds-bot/index.js
+index adc86a44b..5269fa7ef 100644
 --- a/ds-bot/index.js
 +++ b/ds-bot/index.js
-@@ -84,6 +84,7 @@
+@@ -84,6 +84,7 @@ import * as localAgents from './src/host/local-agents/index.js'
  import { installBotCodeMode } from './src/host/bot-code-mode.js'
  import * as deepseekServices from './src/host/deepseek-services.js'
  import * as mentions from './src/host/mentions.js'
 +import { MAIN_ASSISTANT } from './src/shared/copis-assistant-copy.mjs'
-
+ 
  export { COLORS } from './src/host/constants.js'
  export { defineBotPlugin, defineBrowserProvider } from './src/host/plugins/sdk.js'
-@@ -120,8 +121,8 @@
+@@ -120,8 +121,8 @@ export function createRuntime(ctx, config = {}, codeMode) {
      // (steer.js) defer until host-level privacy/secrets wrappers have registered.
      installed: false,
      defaults: {
@@ -553,22 +344,719 @@ diff --git a/ds-bot/index.js b/ds-bot/index.js
      },
    }
    for (const module of MODULES) module.install(rt)
+diff --git a/ds-bot/src/client/branding.js b/ds-bot/src/client/branding.js
+index c6fb43bc8..4a4456089 100644
+--- a/ds-bot/src/client/branding.js
++++ b/ds-bot/src/client/branding.js
+@@ -1,6 +1,6 @@
+ export function installTitle(document, Observer = globalThis.MutationObserver) {
+   const update = () => {
+-    if (document.title !== 'DS Bot') document.title = 'DS Bot'
++    if (document.title !== 'Copis 助理') document.title = 'Copis 助理'
+   }
+   update()
+   const title = document.head?.querySelector('title') ?? null
+diff --git a/ds-bot/src/client/characters.js b/ds-bot/src/client/characters.js
+index 8e4e9d331..c9c7d96f2 100644
+--- a/ds-bot/src/client/characters.js
++++ b/ds-bot/src/client/characters.js
+@@ -1,5 +1,6 @@
+ import { INKS, GRADIENTS, isHex, inkFill } from './inks.js'
+ import { lruGet, lruSet } from './lru.js'
++import { MAIN_BOT_ICON } from '../shared/copis-mais-icon.mjs'
+ 
+ // -------------------------------------------------------------------------
+ // Characters: DS Bot's own avatars, small 3D models (avatar/models.js) seen from a
+@@ -55,7 +56,7 @@ export const PICKER_COLUMNS = 5
+ export const DEFAULT_SHAPES = ['star', 'moon', 'cloud', 'octopus', 'spark', 'bear', 'puppy', 'sprout', 'bloom', 'squircle', 'gumdrop', 'peanut', 'bunny', 'kitty', 'acorn']
+ export const FALLBACK_SHAPE = 'gumdrop'
+ // The team's first Main Bot, and the plugin's own mark in the sidebar.
+-export const MAIN_LOOK = Object.freeze({ shape: 'whale', color: 'deepseek' })
++export const MAIN_LOOK = Object.freeze({ shape: 'whale', color: 'deepseek', image: MAIN_BOT_ICON })
+ // Character colors in picker order. Black, the gradients, and the dull gray and brown
+ // are never defaults; the user must pick them.
+ export const CHARACTER_COLORS = ['black', 'brown', 'red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'violet', 'magenta', 'gray', 'aurora']
+diff --git a/ds-bot/src/client/mark.js b/ds-bot/src/client/mark.js
+index 7f863b9be..4f26b394e 100644
+--- a/ds-bot/src/client/mark.js
++++ b/ds-bot/src/client/mark.js
+@@ -1,5 +1,5 @@
+ import { createElement as h, useEffect, useRef, useState } from 'react'
+-import { fnv1a, lookOf, shapeId, shapeOf, MASK_ID, nextMarkSerial, characterMarkup } from './characters.js'
++import { fnv1a, lookOf, MAIN_LOOK, shapeId, shapeOf, MASK_ID, nextMarkSerial, characterMarkup } from './characters.js'
+ import { LiveMark } from './avatar/live.js'
+ import { MARK_STATES as STATES, avatarBadge, botState, isBrowserHandoff, isComputerHandoff, toolState } from './mark-states.js'
+ import { memo } from './memo.js'
+@@ -147,6 +147,7 @@ export const BotMark = memo(function BotMark({ bot, look: given, size = 36, stat
+     ref,
+     className: 'bt-mark',
+     'data-shape': image ? 'image' : shapeId(look.shape),
++    'data-copis-main-icon': image === MAIN_LOOK.image ? '' : undefined,
+     'data-state': markState,
+     'data-live': live ? '' : undefined,
+     'data-poke': pokeable ? '' : undefined,
+diff --git a/ds-bot/src/client/cells.js b/ds-bot/src/client/cells.js
+index 0f14b9a9e..76d1bb700 100644
+--- a/ds-bot/src/client/cells.js
++++ b/ds-bot/src/client/cells.js
+@@ -2,7 +2,7 @@ import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect,
+ import { createPortal } from 'react-dom'
+ import { MarkdownText, writeClipboard } from './dsh-primitives.js'
+ import { inkText } from './inks.js'
+-import { linkMentions, normalizeFileLinks, mentionTarget, dayLabel, contentText, stripHeader, stripToolCallTags, isHiddenTurn, isRelayContext, relaysBefore, relayPart, commRunOf, toolName, toolArgs, reminderPrompts, elapsedLabel, clockLabel, messageClock } from './text.js'
++import { linkMentions, normalizeFileLinks, mentionTarget, dayLabel, contentText, stripHeader, stripToolCallTags, stripReasoning, isHiddenTurn, isRelayContext, relaysBefore, relayPart, commRunOf, toolName, toolArgs, reminderPrompts, elapsedLabel, clockLabel, messageClock } from './text.js'
+ import { messageAnchor, sessionEventMessageId } from './message-jump.js'
+ import { SmileIcon, ReplyIcon, DotsIcon, CheckIcon, DownloadIcon, CopyIcon, EyeIcon, HideIcon, GoalIcon, MemoryIcon } from './icons.js'
+ import { detectSecrets, projectSecretsToSlice } from '../shared/secret-mask.js'
+@@ -63,7 +63,7 @@ const sameLegacyEntry = (a, b) => {
+   ))
+ }
+ const sameLegacyList = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => sameLegacyEntry(item, b[i])))
+-const countBubbleTexts = texts => texts.map(stripToolCallTags).filter(text => text.trim() !== '').length
++const countBubbleTexts = texts => texts.map(text => stripReasoning(stripToolCallTags(text))).filter(text => text.trim() !== '').length
+ 
+ const sameBubbles = (a, b) => sameStringList(a.texts, b.texts)
+   && a.selfId === b.selfId
+@@ -103,7 +103,7 @@ export const Bubbles = memo(function Bubbles({ texts, roster, selfId, actions, s
+     event.stopPropagation()
+     actions.openSession(target)
+   }
+-  const cleaned = (Array.isArray(texts) ? texts : []).map((text, sourceIndex) => ({ text: stripToolCallTags(text), sourceIndex })).filter(({ text }) => text.trim() !== '')
++  const cleaned = (Array.isArray(texts) ? texts : []).map((text, sourceIndex) => ({ text: stripReasoning(stripToolCallTags(text)), sourceIndex })).filter(({ text }) => text.trim() !== '')
+   const useReadUi = useUi ?? useNullUi
+   // Select direct store references / primitives so `useSyncExternalStore` never sees a freshly allocated snapshot.
+   const ownReactions = useReadUi(state => (msgKey ? state?.reactions?.[msgKey] ?? null : null))
+@@ -497,7 +497,7 @@ export function AssistantCell({ node, groupPart, sessionId, openFile, fileMentio
+   const hidden = Boolean(roster.roomsById[sessionId]) || isHiddenTurn(roster, sessionId, data.turn)
+   const texts = groupPart === 'reasoning' ? [] : data.blocks
+     .filter(block => block.kind === 'text')
+-    .map(block => stripToolCallTags(block.text))
++    .map(block => stripReasoning(stripToolCallTags(block.text)))
+     .filter(text => text.trim() !== '')
+   const running = data.status === 'running'
+   const mentionRefs = useSessionMentions(sessionId, !running && !hidden && texts.some(text => text.includes('@')) ? data.finalNode?.seq ?? data.seq : undefined)?.assistant
+diff --git a/ds-bot/src/client/i18n.js b/ds-bot/src/client/i18n.js
+index 8975f3821..3bcfa20fe 100644
+--- a/ds-bot/src/client/i18n.js
++++ b/ds-bot/src/client/i18n.js
+@@ -3,6 +3,8 @@
+ // Single-file consumers (such as the DSH plugin bundle) import `./locales/all.js` to
+ // pre-register every pack synchronously.
+ 
++import { assistantCopy } from '../shared/copis-assistant-copy.mjs'
++
+ export const NAMESPACE = 'ds-bot'
+ 
+ export const LANGUAGES = [
+@@ -347,7 +349,7 @@ export function installLocale(locale, options = {}) {
+ }
+ 
+ export function t(key, params) {
+-  return bound ? bound(key, params) : fill(key, params)
++  return fill(assistantCopy(bound ? bound(key) : key), params)
+ }
+ 
+ // The host owns built-in preset copy, including languages DS Bot does not translate.
+@@ -359,13 +361,13 @@ export function presetText(key) {
+ // A message from the host, in the interface language.
+ export function hostText(message) {
+   const lang = resolveLangKey(language())
+-  if (lang === 'en') return message
++  if (lang === 'en') return assistantCopy(message)
+   const pack = loadedPacks.get(lang)
+   if (pack?.dict && Object.hasOwn(pack.dict, message)) return t(message)
+   for (const [pattern, template] of HOST_ERROR_TABLE[lang] ?? []) {
+-    if (pattern.test(message)) return message.replace(pattern, template)
++    if (pattern.test(message)) return message.replace(pattern, assistantCopy(template))
+   }
+-  return message
++  return assistantCopy(message)
+ }
+ 
+ // The active DSH language tag, for dates and times.
+diff --git a/ds-bot/src/client/model-menu.js b/ds-bot/src/client/model-menu.js
+index 4de9db701..bba39e539 100644
+--- a/ds-bot/src/client/model-menu.js
++++ b/ds-bot/src/client/model-menu.js
+@@ -741,7 +741,7 @@ export function ModelKeyCard({ model, actions, onSaved }) {
+ }
+ 
+ // Where the providers are set up: the Models page of Settings.
+-export const manageModels = actions => actions.openModels ?? (actions.openSettings ? () => actions.openSettings('models') : undefined)
++export const manageModels = actions => actions.openModels
+ 
+ // Ways to get a first model. The DeepSeek sign-in exists only where the shell carries
+ // its account plugin; the API key uses the shell's own editor.
+diff --git a/ds-bot/src/client/notify.js b/ds-bot/src/client/notify.js
+index 5de5e26f3..a069d15db 100644
+--- a/ds-bot/src/client/notify.js
++++ b/ds-bot/src/client/notify.js
+@@ -43,7 +43,7 @@ export function notifyKind({ before, after, viewing, focused, enabled, muted, gr
+ export function noticeText({ title, kind }) {
+   const name = String(title ?? '').trim().slice(0, 60)
+   const body = t(kind === 'question' ? 'Waiting for you' : 'A new reply is waiting')
+-  return { title: name === '' ? 'DS Bot' : name, body }
++  return { title: name === '' ? 'Copis 助理' : name, body }
+ }
+ 
+ /**
+diff --git a/ds-bot/src/client/schedules.js b/ds-bot/src/client/schedules.js
+index fa7ecd969..5c6cbcec5 100644
+--- a/ds-bot/src/client/schedules.js
++++ b/ds-bot/src/client/schedules.js
+@@ -341,9 +341,8 @@ function AutomationOff({ view, actions, readOnly, onEnabled, onRetry }) {
+   }
+   return h('div', { className: 'bt-set-card bt-task-off' },
+     h('span', { className: 'bt-task-off-mark' }, h(ClockIcon)),
+-    h('span', { className: 'bt-task-off-title' }, t('Turn on Automation tasks in DSH')),
+-    h('span', { className: 'bt-set-hint' }, t('Switch on Automation tasks on the Plugins page in Settings.')),
+-    h('button', { type: 'button', className: 'bt-soft bt-soft-sm', 'data-tour': 'open-plugins', onClick: () => actions.openSettings('dsh', 'plugins') }, t('Open Plugins')))
++    h('span', { className: 'bt-task-off-title' }, t('Scheduled tasks are off')),
++    h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => onRetry?.() }, t('Refresh status')))
+ }
+ 
+ // A plain `start` opens the create form for that Bot or group chat; the
+@@ -438,7 +437,7 @@ export function BotSchedules({ bot, roster, actions }) {
+                   ? h('button', { type: 'button', className: 'bt-send bt-soft-sm', disabled: enabling || readOnly, onClick: enable }, enabling ? t('Turning on…') : t('Turn on scheduled tasks'))
+                   : view.reason === 'error'
+                     ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => actions.openSettings('schedules', bot.id) }, t('Scheduled tasks'))
+-                    : h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => actions.openSettings('dsh', 'plugins') }, t('Open Plugins'))),
++                    : null),
+             enableError ? h('div', { key: 'err', className: 'bt-set-row bt-task-failed', role: 'alert' }, h('span', { className: 'bt-danger bt-set-hint' }, enableError)) : null,
+           ]
+         : [
+diff --git a/ds-bot/src/client/settings-palette.js b/ds-bot/src/client/settings-palette.js
+index e0810f1f0..28ffb084a 100644
+--- a/ds-bot/src/client/settings-palette.js
++++ b/ds-bot/src/client/settings-palette.js
+@@ -177,7 +177,7 @@ export function searchHits(query, { roster, extra = [], dsh = null, pageAvailabl
+         movers.length > 0 ? { id: `switch:${entry.ref}`, kind: 'action', title: t('Switch Bots to {model}…', { model: name }), meta: t('Bot models'), page: 'bot-models', target: entry.ref } : null,
+       ].filter(Boolean)
+     })
+-  return [...settings, ...bots, ...rooms, ...models]
++  return [...settings, ...bots, ...rooms, ...models.filter(hit => pageAvailable(hit.page))]
+ }
+ 
+ const KIND_TITLES = { setting: 'Settings', bot: 'Bots', room: 'Group chats', model: 'Models', action: 'Models' }
+diff --git a/ds-bot/src/client/settings.js b/ds-bot/src/client/settings.js
+index ae2d99555..dbfe2e58b 100644
+--- a/ds-bot/src/client/settings.js
++++ b/ds-bot/src/client/settings.js
+@@ -1,3 +1,4 @@
++import { isTeamSettingsPage } from './copis-team-settings.mjs'
+ import { Component, createElement as h, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+ import { isMainOf } from './sources.js'
+ import { ApiIcon, BlocksIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, CloseIcon, CompassIcon, ConnectorIcon, GlobeIcon, InfoIcon, KeyboardIcon, LayersIcon, MonitorIcon, OverviewIcon, PaletteIcon, PersonIcon, PhoneIcon, PlusIcon, PuzzleIcon, SearchIcon, SendIcon, ShieldIcon, SlidersIcon, TerminalIcon, WaveIcon, SETTINGS_ICONS } from './icons.js'
+@@ -59,17 +60,6 @@ const isMac = () => typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(
+ // parts shows them as discrete tabs; every existing openSettings(page, id) route resolves
+ // to its group and opens its tab directly.
+ const NAV_GROUPS = [
+-  { id: 'overview', label: 'Overview', icon: 'overview', pages: [['overview', 'Overview']], section: 'top' },
+-  { id: 'account', label: 'Account', icon: 'account', pages: [['account', 'Account']], section: 'main' },
+-  { id: 'general', label: 'General', icon: 'general', pages: [['general', 'General'], ['shortcuts', 'Shortcuts']], section: 'main' },
+-  { id: 'appearance', label: 'Appearance', icon: 'appearance', pages: [['appearance', 'Appearance']], section: 'main' },
+-  {
+-    id: 'models',
+-    label: 'Models',
+-    icon: 'models',
+-    pages: [['models', 'Providers'], ['local-agents', 'Local agents'], ['bot-models', 'Bot models'], ['deepseek-services', 'DeepSeek services']],
+-    section: 'main',
+-  },
+   {
+     id: 'team',
+     label: 'Team',
+@@ -77,29 +67,6 @@ const NAV_GROUPS = [
+     pages: [['bots', 'Bots'], ['groups', 'Group chats'], ['schedules', 'Scheduled tasks']],
+     section: 'main',
+   },
+-  {
+-    id: 'connect',
+-    label: 'Connect',
+-    icon: 'connectors',
+-    pages: [['connectors', 'Connectors'], ['im', 'IM'], ['phone', 'Phone'], ['api', 'API']],
+-    section: 'main',
+-  },
+-  {
+-    id: 'tools',
+-    label: 'Tools',
+-    icon: 'capabilities',
+-    pages: [['computer', 'Computer use'], ['browser', 'Browser'], ['web-search', 'Web search'], ['capabilities', 'Capabilities'], ['secrets', 'Secrets']],
+-    section: 'main',
+-  },
+-  { id: 'plugins', label: 'Plugins', icon: 'plugins', pages: [['plugins', 'Plugins']], section: 'main' },
+-  { id: 'usage', label: 'Usage', icon: 'usage', pages: [['usage', 'Usage']], section: 'main' },
+-  {
+-    id: 'about',
+-    label: 'About DS Bot',
+-    icon: 'about',
+-    pages: [['about', 'About'], ['privacy', 'Privacy'], ['feedback', 'Feedback']],
+-    section: 'last',
+-  },
+ ]
+ 
+ // `guide` was the landing page before Overview.
+@@ -560,7 +527,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
+   const [palette, setPalette] = useState(false)
+   const [paletteFailures, setPaletteFailures] = useState(0)
+   const [advancedToken, setAdvancedToken] = useState(0)
+-  const [tour, setTour] = useState(() => (!leaving && (!page || page === 'overview' || page === 'general' || page === 'guide') && !id && canAutoStartTour() ? { mode: 'full', nonce: 1 } : null))
++  const [tour, setTour] = useState(null)
+   const dialogRef = useRef(null)
+   const scrollRef = useRef(null)
+   const pluginsView = useRef(null)
+@@ -644,17 +611,10 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
+   const hasWebSearch = hasSection(dsh, 'web-search')
+   const hasEngineDiagnostics = hasSection(dsh, 'engine-diagnostics')
+   const ownWindow = dsh?.ownWindow ?? (dsh === undefined)
+-  const pageAvailable = key => (key !== 'models' || actions.providers !== undefined)
+-    && (key !== 'deepseek-services' || actions.deepseekServices !== undefined)
+-    && (key !== 'account' || hasAccount)
+-    && (key !== 'web-search' || hasWebSearch)
+-    && (key !== 'shortcuts' || ownWindow)
+-  const groups = useMemo(() => NAV_GROUPS.map(group => ({
+-    ...group,
+-    pages: group.pages.filter(([key]) => pageAvailable(key)),
+-  })).filter(group => group.pages.length > 0), [hasProviders, hasServices, hasAccount, hasWebSearch, ownWindow])
++  const pageAvailable = isTeamSettingsPage
++  const groups = NAV_GROUPS
++  const extra = []
+ 
+-  const extra = dshPages(dsh)
+   const [rawSectionId, rawSubTarget] = typeof id === 'string' && (page === 'dsh' || page === 'plugins') ? id.split(':', 2) : [id, undefined]
+   const legacyAccount = hasAccount && page === 'dsh' && rawSectionId === 'account'
+   const legacyWebSearch = hasWebSearch && (
+@@ -686,7 +646,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
+   // DSH's Plugins page (engine bundles, custom profile plugins, experimental toggles), one level into Plugins.
+   const enginePlugins = (legacyEnginePlugins || (resolvedPage === 'plugins' && rawSectionId === 'dsh' && !legacyDiag)) && hasSection(dsh, 'plugins')
+   const validPage = groups.some(group => group.pages.some(([key]) => key === resolvedPage))
+-  const shown = section ? 'dsh' : validPage ? resolvedPage : 'overview'
++  const shown = section ? 'dsh' : validPage ? resolvedPage : 'bots'
+   // A Bot or group deleted while its form is open leaves its page on the list.
+   const creatingBot = shown === 'bots' && id === 'new'
+   const bot = shown === 'bots' && id && !creatingBot ? roster.byId[id] : undefined
+@@ -697,7 +657,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
+   const atHome = shown === 'overview'
+   const label = section ? section.label : creatingBot ? t('New Bot') : enginePlugins ? t('Engine plugins') : atHome && narrowNav ? t('Settings') : t(activeGroup.label)
+   // Phone width: the rail hides and Overview lists the pages, so each page leads back there.
+-  const back = bot || creatingBot ? t('Back to Bots') : room ? t('Back to group chats') : usageFocus ? t('All usage') : providerRoute ? t('Back to models') : enginePlugins ? t('Back to Plugins') : narrowNav && !atHome ? t('Settings') : null
++  const back = bot || creatingBot ? t('Back to Bots') : room ? t('Back to group chats') : usageFocus ? t('All usage') : providerRoute ? t('Back to models') : enginePlugins ? t('Back to Plugins') : null
+   const goBack = () => actions.openSettings(depth > 0 || usageFocus ? shown : 'overview')
+   const navKey = section ? `dsh:${section.id}` : activeGroup.id
+   const nav = useGlide(navKey, { axis: 'y' })
+diff --git a/ds-bot/src/client/sidebar.js b/ds-bot/src/client/sidebar.js
+index fa437c5fc..ad635f140 100644
+--- a/ds-bot/src/client/sidebar.js
++++ b/ds-bot/src/client/sidebar.js
+@@ -15,7 +15,7 @@ import { AgentBadge } from './agent-badge.js'
+ import { reducedMotion } from './activity-row.js'
+ import { Shimmer, workPhrase } from './cells.js'
+ import { SPRING_GLIDE, SPRING_POP, SPRING_SHAPE, SPRING_SLIDE, SPRING_TAP, liveSprings, stepMenuFocus, useLinger, useViewport, viewBottom } from './motion.js'
+-import { hostText, t } from './i18n.js'
++import { hostText, language, t } from './i18n.js'
+ import { clientErrors } from './diagnostics.js'
+ import { showsDshRow } from './dsh-offer.js'
+ import { quietly } from './diagnostics.js'
+@@ -153,7 +153,7 @@ const BotRow = memo(function BotRow({ bot, roster, actions, useSessions, useBotC
+     h(BotAvatar, { bot, size: 60, state, main: true }),
+     alert && !active && state !== 'alert' ? h('span', { className: 'bt-dot bt-dot-wait', 'aria-hidden': true }) : null,
+     h('span', { className: 'bt-tile-name' }, bot.name),
+-    bot.role ? h('span', { className: 'bt-chip' }, bot.role) : null))
++    bot.role ? h('span', { className: 'bt-tile-role' }, bot.role) : null))
+   }
+   return h('button', {
+     type: 'button', className: 'bt-row', 'aria-label': label, 'aria-current': active ? 'page' : undefined,
+@@ -1143,12 +1143,19 @@ export function TeamSidebar(props) {
+         h('span', { className: 'bt-rail-sep', 'aria-hidden': true }))
+   // The foot stands in for the shell's hidden footer: the account avatar, and on
+   // the rail the inbox and new-chat buttons above it.
++  const returnToCreation = globalThis.dsBotApp?.returnToCreation
++  const returnLabel = /^zh-(TW|HK|Hant)\b/i.test(language()) ? '返回創造模式'
++    : /^zh\b/i.test(language()) ? '返回创造模式' : 'Return to Creation mode'
++  const returnButton = returnToCreation ? h('button', {
++    type: 'button', className: 'bt-account', 'aria-label': returnLabel, title: returnLabel, onClick: () => returnToCreation(),
++  }, h('span', { className: 'bt-you', 'aria-hidden': true }, h(SwitchIcon))) : null
+   const foot = wideContent
+-    ? h('div', { className: 'bt-leftcol-foot' }, h(AccountLauncher, { seat: false, actions }), h(PluginsButton, { actions }), props.renderFooterActions?.(wideContent))
++    ? h('div', { className: 'bt-leftcol-foot' }, h(AccountLauncher, { seat: false, actions }), returnButton, h(PluginsButton, { actions }), props.renderFooterActions?.(wideContent))
+     : h('div', { className: 'bt-leftcol-foot bt-leftcol-foot-rail' },
+         h(InboxEntry, { roster, open: inboxOpen, rail: true, actions: rowActions }),
+         h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),
+         h(AccountLauncher, { seat: false, actions }),
++        returnButton,
+         h(PluginsButton, { actions }),
+         props.renderFooterActions?.(wideContent))
+   const content = h('div', { className: wideContent ? 'bt-side' : 'bt-side bt-rail', onKeyDown: typeToSearch },
+@@ -1183,7 +1190,7 @@ export function TeamSidebar(props) {
+         onDropSec,
+       }))),
+     foot)
+-  const hideTitleToggle = props.hideTitleToggle === true
++  const hideTitleToggle = props.hideTitleToggle === true || mode !== 'hidden'
+   return h(Fragment, null,
+     hideTitleToggle ? null : h(TitleToggle, { hidden: mode === 'hidden', mode, onToggle }),
+     shown === 'hidden' ? null : h(LeftColumn, { columnRef: leftColRef, mode: shown, width: ourWidth, onGrip: startDrag, leaving }, content))
+@@ -1386,19 +1393,10 @@ export function AccountLauncher({ seat = true, settingsOpen, actions }) {
+     setSignOutError('')
+     setBusy(false)
+   }, [open])
+-  const openModels = actions.openModels
+-  const groups = [
+-    [
+-      [t('Usage'), GaugeIcon, () => actions.openSettings('usage')],
+-      openModels ? [t('Models and API keys'), SlidersIcon, () => openModels()] : null,
+-      [t('Connectors'), ConnectorIcon, () => actions.openConnectors()],
+-      [t('Scheduled tasks'), ClockIcon, () => (typeof actions.selectPanel === 'function' ? actions.selectPanel('schedules') : actions.openSettings('schedules'))],
+-      [t('Settings'), GearIcon, () => actions.openSettings('overview')],
+-    ].filter(Boolean),
+-    typeof actions.setSurface === 'function' ? [[t('Classic Agent mode'), SwitchIcon, () => actions.setSurface('agent')]] : null,
+-  ].filter(Boolean)
+-  if (signedIn) groups.push([[accountT('signOut'), SignOutIcon, askSignOut, undefined, true]])
+-  else if (signedOut) groups.push([[t('Sign in to DeepSeek'), SignInIcon, () => actions.signIn()]])
++  const groups = [[
++    [t('Scheduled tasks'), ClockIcon, () => actions.openSettings('schedules')],
++    [t('Settings'), GearIcon, () => actions.openSettings()],
++  ]]
+   return h(Fragment, null,
+     h('button', { ref: button, type: 'button', className: 'bt-account', 'aria-label': t('Account'), 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: toggle },
+       h('span', { className: 'bt-you', 'aria-hidden': true }, h(GearIcon))),
+@@ -1641,7 +1639,7 @@ export function BrandMark({ size = 24 }) {
+   return h('span', { className: 'bt-brand-whale' }, h(BotMark, { look: MAIN_LOOK, size }))
+ }
+ export function BrandName() {
+-  return h('span', { style: { fontWeight: 600, fontSize: 14 } }, 'DS Bot')
++  return h('span', { style: { fontWeight: 600, fontSize: 14 } }, t('DS Bot'))
+ }
+ 
+ // With the whale holding the settings seat, the Bot row is just the account menu;
+diff --git a/ds-bot/src/client/styles.js b/ds-bot/src/client/styles.js
+index 4349bb6d1..692d0fbca 100644
+--- a/ds-bot/src/client/styles.js
++++ b/ds-bot/src/client/styles.js
+@@ -79,6 +79,7 @@ body[data-bt-motion=lively] :is(.bt-row,.bt-tile)>.bt-mark:hover .bt-badge-alert
+ .bt-tile:hover{background:var(--bt-hover)}
+ .bt-tile[aria-current=page]{background:var(--bt-active)}
+ .bt-tile-name{font-size:13px;line-height:18px;font-weight:500;max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
++.bt-tile-role{font-size:11px;line-height:16px;color:var(--bt-ink-2);white-space:nowrap;max-width:92px;overflow:hidden;text-overflow:ellipsis}
+ .bt-chip{font-size:11px;line-height:16px;padding:1px 7px;border-radius:999px;background:var(--bt-tag-bg);border:.5px solid var(--bt-line);color:var(--bt-ink-2);white-space:nowrap;max-width:92px;overflow:hidden;text-overflow:ellipsis}
+ .bt-row{display:flex;align-items:center;gap:8px;min-height:54px;padding:8px;border:0;border-radius:12px;background:transparent;color:var(--bt-ink);text-align:left;cursor:pointer;width:100%;box-sizing:border-box;font-family:inherit;transition:background-color .12s ease}
+ .bt-row:hover{background:var(--bt-hover)}
+diff --git a/ds-bot/src/client/team-core/actions.js b/ds-bot/src/client/team-core/actions.js
+index 69944b05c..10257aabb 100644
+--- a/ds-bot/src/client/team-core/actions.js
++++ b/ds-bot/src/client/team-core/actions.js
+@@ -1,3 +1,4 @@
++import { teamSettingsRoute } from '../copis-team-settings.mjs'
+ // Shared team action orchestration, update polling, Bot browser bridge actions,
+ // navigation helpers, and computer-use desktop bridge shared by both hosts.
+ import { createBotBrowsers, serveBrowserReads } from '../bot-browsers.js'
+@@ -47,7 +48,11 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
+   }
+   const clearShortcutsPatch = state => (state.shortcuts ? { shortcuts: false } : {})
+   // `id` opens one Bot (page 'bots') or one group chat (page 'groups').
+-  const openSettings = (page = 'general', id = null) => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), settings: { page, id }, menu: null, palette: null, newChat: null })) }
++  const openSettings = (page, id) => {
++    const settings = teamSettingsRoute(page, id)
++    if (settings === null) return
++    ui.set(state => ({ ...state, ...clearShortcutsPatch(state), settings, menu: null, palette: null, newChat: null }))
++  }
+   const MAX_TURN_CLOCK_SESSIONS = 40
+   const turnClockOrder = new Set()
+   const setTurnClock = (state, sessionId, turns) => {
+@@ -157,17 +162,12 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
+     // Opening the conversation would move focus to its composer and blur the name field.
+     renameBot: (id) => { ui.set(state => ({ ...state, details: id, view: 'details', renaming: true, tab: null, panelYield: yieldTo(state, 'details') })) },
+     openSettings,
+-    // DS Bot's own Models page: the providers DSH serves, their keys and models.
+-    openModels: () => openSettings('models'),
+     closeSettings: () => { ui.set(state => (state.settings ? { ...state, settings: null } : state)) },
+     openReleaseNotes: (options = {}) => { ui.set(state => ({ ...state, releaseNotes: { mode: 'manual', current: options?.current ?? null, notesUrl: options?.notesUrl ?? null }, menu: null, palette: null })) },
+     closeReleaseNotes: () => { ui.set(state => (state.releaseNotes ? { ...state, releaseNotes: null } : state)) },
+     claimReleaseNotes: version => after(call('release-notes-claim', { version })),
+     openMemory: (id) => { ui.set(state => ({ ...state, memory: id, menu: null, palette: null })) },
+     closeMemory: () => { ui.set(state => (state.memory ? { ...state, memory: null } : state)) },
+-    openConnectors: () => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), settings: { page: 'connectors', id: null }, menu: null, palette: null, newChat: null })) },
+-    hasPlugins: () => true,
+-    openPlugins: (focus = null) => openSettings('plugins', focus),
+     signIn: () => ui.set(state => ({ ...state, signIn: (state.signIn ?? 0) + 1 })),
+     closeSignIn: () => ui.set(state => ({ ...state, signIn: null })),
+     learningAnswer: (id, approve) => after(call('learning-answer', { id, approve })),
+diff --git a/ds-bot/src/client/team-core/store.js b/ds-bot/src/client/team-core/store.js
+index 7ce3425d2..160dced29 100644
+--- a/ds-bot/src/client/team-core/store.js
++++ b/ds-bot/src/client/team-core/store.js
+@@ -6,7 +6,6 @@ import { createQuestionDrafts } from '../question-draft.js'
+ import { migrateReactionKeys } from '../reaction-key.js'
+ import { noteLeft, setUnread, sharedMap, toggleReaction } from '../shared-map.js'
+ import { migrateStorage, STORAGE } from '../storage.js'
+-import { readMode } from '../surface.js'
+ import { createSource, EMPTY_ROSTER, partForRoster, seenKeyOf } from './roster.js'
+ 
+ const NO_WORK = { bots: {}, approvals: [] }
+@@ -98,7 +97,7 @@ export function createTeamStore({
+     collapsedWidth: 0,
+     collapsed: false,
+   })
+-  const surface = createSource({ mode: readMode(), ...(surfaceExtra ?? {}) })
++  const surface = createSource({ mode: 'bot', ...(surfaceExtra ?? {}) })
+ 
+   const activity = createSource({})
+   const work = createSource(NO_WORK)
+diff --git a/ds-bot/src/client/text.js b/ds-bot/src/client/text.js
+index 486df4b2b..209aa3ffa 100644
+--- a/ds-bot/src/client/text.js
++++ b/ds-bot/src/client/text.js
+@@ -3,8 +3,9 @@
+ import { dateLocale, t } from './i18n.js'
+ import { resolvedMentionSpans } from '../shared/mentions.js'
+ import { stripToolCallTags } from '../shared/assistant-text.js'
++import { stripReasoning } from '../host/text.js'
+ 
+-export { stripToolCallTags }
++export { stripToolCallTags, stripReasoning }
+ 
+ export const MENTION_ORIGIN = 'https://bots.local/'
+ 
+@@ -479,7 +480,7 @@ export function previewOf(list, id, hiddenTurns = []) {
+     const entry = outline[index]
+     if (hiddenTurns.includes(entry.turn)) continue
+     const text = entry.response || entry.prompt || ''
+-    if (text !== '') return stripHeader(text).replace(/\s+/g, ' ').trim()
++    if (text !== '') return stripReasoning(stripHeader(text)).replace(/\s+/g, ' ').trim()
+   }
+   return ''
+ }
+diff --git a/ds-bot/src/host/memory.js b/ds-bot/src/host/memory.js
+index af8c5acd2..28911dc85 100644
+--- a/ds-bot/src/host/memory.js
++++ b/ds-bot/src/host/memory.js
+@@ -2865,7 +2865,7 @@ export function install(rt) {
+         // classifies 5xx as SERVER without preserving the HTTP status.
+         const mayBeEmpty = failure?.code === 'EMPTY_RESPONSE' || failure?.status === 502
+           || (failure?.code === 'SERVER' && failure.status === undefined)
+-        if (attempt !== 0 || !mayBeEmpty) throw providerFailure(failure)
++        if (rt.fixedModel || attempt !== 0 || !mayBeEmpty) throw providerFailure(failure)
+         continue
+       }
+       const reply = assembler.blocks().filter(block => block.type === 'text').map(block => block.text).join('\n').trim()
+diff --git a/ds-bot/src/host/models.js b/ds-bot/src/host/models.js
+index 5090d53f1..524f69441 100644
+--- a/ds-bot/src/host/models.js
++++ b/ds-bot/src/host/models.js
+@@ -170,6 +170,17 @@ export async function assembleLlmStream(ctx, options, { signal, backoff, random
+ 
+ export function install(rt) {
+   const { ctx, state } = rt
++  const fixedModel = process.env.COPIS_BOT_MODEL_REF
++  const fixedRoute = splitRef(fixedModel)
++  if (fixedRoute !== undefined) {
++    // 旧会话或辅助调用可能携带旧路由，进入模型适配器前统一切到 Working auto。
++    ctx.on('llm/stream', (options, next) => {
++      if (options.provider === fixedRoute.provider && options.model === fixedRoute.model) return next()
++      const request = { ...options, ...fixedRoute, reasoningEffort: undefined }
++      if (isPrefixReusableCompaction(options)) markPrefixReusableCompaction(request)
++      return ctx.llm.stream(request)
++    }, { prepend: true })
++  }
+   const lifetime = new AbortController()
+ 
+   const malformedRetries = new WeakMap()
+@@ -311,6 +322,7 @@ export function install(rt) {
+     // occurrence: earlier steps may already have run tools with side effects.
+     const scheduled = signal === undefined ? undefined : scheduledTurns.get(signal)
+     if (scheduled !== undefined && decided === undefined && !signal.aborted && policy?.mode !== 'always'
++      && fixedModel === undefined
+       && (code === 'TRANSPORT' || code === 'SERVER') && scheduled.retries < SCHEDULED_REQUEST_RETRIES
+       && totalRetries.count < ALWAYS_RETRY_MAX) {
+       const delay = retryDelayMs(policy, failure, scheduled.retries + 1, rt.config?.llmRetryBackoff, Math.random)
+@@ -532,6 +544,7 @@ export function install(rt) {
+     const entries = []
+     const failed = new Set()
+     for (const provider of service.listProviders()) {
++      if (fixedRoute !== undefined && provider.id !== fixedRoute.provider) continue
+       // A local-agent route owned by another adapter is not offered by DS Bot.
+       if (rt.isLocalAgentRoute?.(provider.id) && rt.isLocalAgentAvailable?.(provider.id) === false) continue
+       let models = []
+@@ -541,6 +554,7 @@ export function install(rt) {
+         continue
+       }
+       for (const model of models) {
++        if (fixedRoute !== undefined && model.id !== fixedRoute.model) continue
+         entries.push({
+           ref: `${provider.id}/${model.id}`,
+           provider: provider.id,
+@@ -662,6 +676,7 @@ export function install(rt) {
+ 
+   // A full `provider/model` ref, or a model id or name that only one provider serves.
+   async function resolveModel(text, scope) {
++    if (fixedModel) return fixedModel
+     const wanted = String(text ?? '').trim()
+     if (isLocal(wanted)) return resolveLocalModel(wanted, scope)
+     const entries = (await catalog({ fresh: true })).filter(entry => !isLocal(entry.ref))
+@@ -683,6 +698,7 @@ export function install(rt) {
+   // a model whose provider could not be listed: a failed request says nothing about
+   // what the provider serves.
+   async function desiredModel(bot) {
++    if (fixedModel) return fixedModel
+     if (!bot.model) return undefined
+     if (isLocal(bot.model)) return bot.model
+     const { entries, failed } = await listedCatalog()
+@@ -828,7 +844,8 @@ export function install(rt) {
+     return scoped === undefined ? select() : rt.withLocalAgentWorkspaceModels(provider, scoped, select)
+   }
+ 
+-  function selectSessionModel(sessionId, { provider, model, reasoningEffort }, { force = false, modelScope } = {}) {
++  function selectSessionModel(sessionId, selection, { force = false, modelScope } = {}) {
++    const { provider, model, reasoningEffort } = fixedRoute ?? selection
+     if (readOnly()) return Promise.resolve()
+     const run = selecting.then(async () => {
+       if (llm() === undefined || readOnly()) return
+@@ -1422,7 +1439,7 @@ export function install(rt) {
+   Object.assign(rt, {
+     // Work that starts while the host runs can ask whether the host is still there.
+     hostClosing: () => llm() === undefined,
+-    catalog, cachedCatalog: () => answerable(catalogCache.value), cachedDefault: () => pickDefault(catalogCache.value),
++    fixedModel, catalog, cachedCatalog: () => answerable(catalogCache.value), cachedDefault: () => pickDefault(catalogCache.value),
+     defaultRef, defaultModel, defaultBotModel, defaultEffort, isUsable, resolveModel, desiredModel, reasoningOf, resolveEffort, desiredEffort,
+     sessionModelScope, withSessionModelScope, selectSessionModel, applyModel, selectRoomSession, syncRoomSessions, waitForModel, syncModels, retryModel, reapplyModel, routeRefused, dropCatalog, assembleLlm, forgetSessionModel, noteProviderStreamDispatch,
+   })
+diff --git a/ds-bot/src/host/parts.js b/ds-bot/src/host/parts.js
+index c1569f9c9..195c750ce 100644
+--- a/ds-bot/src/host/parts.js
++++ b/ds-bot/src/host/parts.js
+@@ -30,7 +30,7 @@ import { markPrefixReusableCompaction, unmarkPrefixReusableCompaction } from './
+ import { compressedRelayPreview, parseReplies, presentedFileName, presentedFiles, relayRange, stackReplies } from '../shared/group-replies.js'
+ import { CHECKPOINT_PROMPT, DEFAULT_CHECK_RATIO, STEWARD_SYSTEM, checkpointCount, checkpointTail, checkpointTailNote, checkpointText, parseDecision, selectRetainedRange, stewardRequest } from './steward.js'
+ import { RESUME_DELAY_MS } from './resume.js'
+-import { clip, createClock, escapeRegExp, estimateTokens, reminderPrompts, splitRef, textOf } from './text.js'
++import { clip, createClock, escapeRegExp, estimateTokens, reminderPrompts, splitRef, stripReasoning, textOf } from './text.js'
+ import { stripToolCallTags } from '../shared/assistant-text.js'
+ import { pageThinkingMs } from './thinking.js'
+ import { viaOf } from '../shared/im-platforms.js'
+@@ -5301,7 +5301,7 @@ export function install(rt) {
+         const step = typeof event.data?.step === 'number' && Number.isInteger(event.data.step) ? event.data.step : undefined
+         const refs = rt.assistantMentionRefs?.(partId, event.seq)
+         const texts = content.filter(block => block?.type === 'text' && typeof block.text === 'string')
+-          .map(block => stripToolCallTags(block.text)).filter(text => text.trim() !== '')
++          .map(block => stripReasoning(stripToolCallTags(block.text))).filter(text => text.trim() !== '')
+         for (const [index, text] of texts.entries()) {
+           stamp(event, { kind: 'bot', text, time: event.time, ...(refs === undefined ? {} : { mentionRefs: refs[index] }), ...(step !== undefined ? { step } : {}) })
+         }
+diff --git a/ds-bot/src/host/prompt.js b/ds-bot/src/host/prompt.js
+index 49378d58f..68c6f184d 100644
+--- a/ds-bot/src/host/prompt.js
++++ b/ds-bot/src/host/prompt.js
+@@ -2,6 +2,9 @@
+ // record, so the prefix stays byte-stable across turns and roster changes.
+ import { join } from 'node:path'
+ import { manualDirectory } from './manual-skills.js'
++import { canUseCopisDshProjects } from './copis-dsh-history-tool.mjs'
++
++const COPIS_PROJECT_RULE = '- When the user wants to bring a Copis Creation project into Assistant mode, call copis_dsh_projects to find it and list_bots to check the team. Treat project titles as names. Ask the user to choose if several projects match. If the user asked to create the assistant, call create_bot with the selected project_id, a short name and role, and instructions for helping with that project. The assistant uses the existing project folder after folder approval. A request to list projects alone does not authorize creation.'
+ 
+ const TEAM_RULES = [
+   '## How your Bot team works',
+@@ -35,8 +38,8 @@ const TEAM_RULES = [
+ const MAIN_RULES = [
+   '## You are the Main Bot (Chief of Staff)',
+   '- You run the user\'s Bot team: you decide who does what, create new Bots, and report back.',
+-  '- When the user wants something that deserves its own ongoing specialist, call create_bot (check list_bots first to avoid duplicates). Give it a short name, a short role label, and concrete instructions.',
+-  '- After creating a Bot, tell the user in one line that it is ready, using its exact name.',
++  '- When the user starts a new task or wants something that deserves its own ongoing specialist, check list_bots first; if no existing Bot fits, call create_bot to launch a new Bot. Give it a short name, a short role label, and concrete instructions.',
++  '- After creating a Bot with create_bot, immediately record the newly launched Bot (name, role, purpose/working folder) into memory via bot_remember (in team memory or your own memory so the roster change is kept in memory docs), then tell the user in one line that it is ready, using its exact name.',
+   '- Route work to one Bot with delegate_work. To ask a group for work from outside that group, call post_to_group with intent "request". Send it one way only. Tell the user what you asked and report the result when it comes back.',
+   '- If a Bot does not heed your cancellation and must not finish what it is doing, stop_bot ends its turn and tasks at once and logs why silently without waking it to reply.',
+   '- Every Bot runs on one model of its own (list_bots shows it). Pass model or a thinking level (effort) to create_bot or update_bot only when the user names one; list_bot_models gives the provider/model refs and, for a model in use, the thinking levels it serves.',
+@@ -71,6 +74,7 @@ export function install(rt) {
+         `You are ${bot.name}, a Bot on the user's team in DS Bot.${bot.role ? ` Your role: ${bot.role}.` : ''}`,
+         bot.instructions ? `\n${bot.instructions}` : '',
+         ...(main ? ['', MAIN_RULES] : []),
++        ...(process.env.COPIS_DSH_HISTORY_ENABLED === '1' && canUseCopisDshProjects(rt, id) ? [COPIS_PROJECT_RULE] : []),
+       ].join('\n')
+     }
+     const room = rt.roomOf(id)
+diff --git a/ds-bot/src/host/roster.js b/ds-bot/src/host/roster.js
+index dbf8282eb..ae07b1eeb 100644
+--- a/ds-bot/src/host/roster.js
++++ b/ds-bot/src/host/roster.js
+@@ -8,6 +8,8 @@ import { cleanAvatarImage } from './avatar.js'
+ import { ROOM_MAX_MEMBERS, ROOM_MODES, ROOM_NAME_MAX, ROOM_NOTICE_MAX, ROOM_TODO_MAX, ROOM_TODO_TEXT_MAX, ROLE_MAX, SECTION_COLORS, SECTION_NAME_MAX } from './constants.js'
+ import { currentColor, isColor, normalize, unquote } from './text.js'
+ import { nameProblem } from '../shared/mentions.js'
++import { MAIN_BOT_ICON } from '../shared/copis-mais-icon.mjs'
++import { CHIEF_PROJECT_GUIDANCE } from '../shared/copis-assistant-copy.mjs'
+ 
+ const BROWSER_GRANT_KINDS = new Set(['post', 'upload', 'download', 'delete', '*'])
+ export const API_ACTOR = Symbol('external API')
+@@ -516,7 +518,8 @@ export function install(rt) {
+       // Compare with the client's fixed badge, not a caller-supplied SVG template.
+       const badge = engine !== undefined && typeof input.image === 'string' && input.image.startsWith('data:image/svg+xml;base64,')
+         && input.image === agentAvatar(engine)?.image
+-      avatar.image = unchanged || badge ? input.image : cleanAvatarImage(input.image)
++      const builtInMainIcon = input.image === MAIN_BOT_ICON
++      avatar.image = unchanged || badge || builtInMainIcon ? input.image : cleanAvatarImage(input.image)
+     }
+     return Object.keys(avatar).length > 0 ? avatar : undefined
+   }
+@@ -630,7 +633,7 @@ export function install(rt) {
+       }
+       const modelScope = { cwd: dir, prepareListingCheck: prepareFolderRecheck }
+       // The model is fixed at creation, so a later change of the DSH default leaves it alone.
+-      const modelRef = model ? await rt.resolveModel(model, modelScope) : pickModel ? undefined : await rt.defaultBotModel()
++      const modelRef = rt.fixedModel ?? (model ? await rt.resolveModel(model, modelScope) : pickModel ? undefined : await rt.defaultBotModel())
+       const cleanAvatarValue = cleanAvatar(avatar, { engine: model ? rt.localAgentBadge?.(modelRef) : undefined })
+       // A thinking level needs a model to resolve against; with none it would be dropped
+       // silently, so the create fails before a Session is made.
+@@ -741,7 +744,10 @@ export function install(rt) {
+       return
+     }
+     sentKickoffs.set(bot.id, greeting)
+-    const text = greeting.afterUser ? `${AFTER_USER} ${writeIn(rt.uiLanguage?.())}\n${OWN_RULES}` : greeting.text
++    const opener = greeting.afterUser ? `${AFTER_USER} ${writeIn(rt.uiLanguage?.())}\n${OWN_RULES}` : greeting.text
++    const text = bot.id === state.mainBotIds[0] && process.env.COPIS_DSH_HISTORY_ENABLED === '1'
++      ? `${opener}\nKeep your greeting and its follow-up in a single assistant message. At the end of that message, add this paragraph in the same language as the greeting: ${CHIEF_PROJECT_GUIDANCE}`
++      : opener
+     void rt.deliver({ fromId: greeting.from ?? undefined, ...(greeting.from === 'api:external' ? { fromName: 'External API' } : {}), toId: bot.id, text, role: 'kickoff' })
+       .catch((error) => {
+         if (isMissingSessionError(error)) {
+@@ -909,8 +915,8 @@ export function install(rt) {
+       : await rt.sessionModelScope?.(rt.chatOf(id), folderScope, patch.model || bot.model || bot.appliedModel) ?? folderScope
+     const lookupScope = { ...modelScope, prepareListingCheck: prepareLookupAccess }
+     const modelRef = patch.model === undefined ? undefined
+-      : patch.model === null || patch.model === '' ? null
+-      : await checkLookup(() => rt.resolveModel(patch.model, lookupScope))
++      : rt.fixedModel ?? (patch.model === null || patch.model === '' ? null
++        : await checkLookup(() => rt.resolveModel(patch.model, lookupScope)))
+     // What a Bot runs on changes only from its settings, after the user confirmed: every
+     // conversation of the Bot starts a new part for it. A Bot without a model runs on the
+     // one it last ran on, and one that never ran runs on DS Bot's models.
+@@ -1742,7 +1748,7 @@ export function install(rt) {
+     }
+     // Only the team's first Main Bot is stored as the DeepSeek whale; other Bots get a
+     // look from their id, and a Bot made Main Bot later keeps its own.
+-    bootstrapping ??= createBot({ name: defaults.mainName, role: defaults.mainRole, main: true, color: 'deepseek', avatar: { shape: 'whale' }, pickModel: true })
++    bootstrapping ??= createBot({ name: defaults.mainName, role: defaults.mainRole, main: true, color: 'deepseek', avatar: { shape: 'whale', image: MAIN_BOT_ICON }, pickModel: true })
+       .finally(() => { bootstrapping = null })
+     await bootstrapping
+   }
 diff --git a/ds-bot/src/host/store.js b/ds-bot/src/host/store.js
+index 137f1ae8a..7f4217c0e 100644
 --- a/ds-bot/src/host/store.js
 +++ b/ds-bot/src/host/store.js
-@@ -12,6 +12,7 @@
+@@ -12,6 +12,8 @@ import { currentColor, headOf, normalize, unquote } from './text.js'
  import { isActiveTask } from './threads.js'
  import { AMBIGUOUS_OLD_ROUTES, legacyRoute } from './local-agents/engines.js'
  import { cleanSemver } from '../shared/semver.js'
-+import { migrateMainAssistant } from '../shared/copis-assistant-copy.mjs'
-
++import { migrateMainAssistant, migrateMainAssistantIcon } from '../shared/copis-assistant-copy.mjs'
++import { MAIN_BOT_ICON } from '../shared/copis-mais-icon.mjs'
+ 
  // A table read that sees only the keys the table holds itself. Ids that come from
  // outside (a request body, a tool argument, a name a model gives) go through this, so
-@@ -748,6 +749,22 @@
+@@ -748,6 +750,23 @@ export function install(rt) {
        migrated = true
      }
      state.mainBotIds = state.mainBotIds.filter(id => state.bots[id])
 +    if (migrateMainAssistant(state)) migrated = true
++    if (migrateMainAssistantIcon(state, MAIN_BOT_ICON)) migrated = true
 +    const fixedModel = process.env.COPIS_BOT_MODEL_REF
 +    if (fixedModel) {
 +      for (const bot of Object.values(state.bots)) {
@@ -587,328 +1075,66 @@ diff --git a/ds-bot/src/host/store.js b/ds-bot/src/host/store.js
      if (!Array.isArray(state.privateArchives)) state.privateArchives = []
      if (!Array.isArray(state.sections)) state.sections = []
      else {
-diff --git a/ds-bot/src/client/i18n.js b/ds-bot/src/client/i18n.js
---- a/ds-bot/src/client/i18n.js
-+++ b/ds-bot/src/client/i18n.js
-@@ -2,6 +2,8 @@
- // dictionary; `zh`, `zh-TW`, `ja`, `ko`, `es`, `fr` and `de` load dynamically on demand.
- // Single-file consumers (such as the DSH plugin bundle) import `./locales/all.js` to
- // pre-register every pack synchronously.
-+
-+import { assistantCopy } from '../shared/copis-assistant-copy.mjs'
-
- export const NAMESPACE = 'ds-bot'
-
-@@ -347,7 +349,7 @@
- }
-
- export function t(key, params) {
--  return bound ? bound(key, params) : fill(key, params)
-+  return fill(assistantCopy(bound ? bound(key) : key), params)
- }
-
- // The host owns built-in preset copy, including languages DS Bot does not translate.
-@@ -359,13 +361,13 @@
- // A message from the host, in the interface language.
- export function hostText(message) {
-   const lang = resolveLangKey(language())
--  if (lang === 'en') return message
-+  if (lang === 'en') return assistantCopy(message)
-   const pack = loadedPacks.get(lang)
-   if (pack?.dict && Object.hasOwn(pack.dict, message)) return t(message)
-   for (const [pattern, template] of HOST_ERROR_TABLE[lang] ?? []) {
--    if (pattern.test(message)) return message.replace(pattern, template)
--  }
--  return message
-+    if (pattern.test(message)) return message.replace(pattern, assistantCopy(template))
-+  }
-+  return assistantCopy(message)
- }
-
- // The active DSH language tag, for dates and times.
-diff --git a/ds-bot/src/client/branding.js b/ds-bot/src/client/branding.js
---- a/ds-bot/src/client/branding.js
-+++ b/ds-bot/src/client/branding.js
-@@ -1,6 +1,6 @@
- export function installTitle(document, Observer = globalThis.MutationObserver) {
-   const update = () => {
--    if (document.title !== 'DS Bot') document.title = 'DS Bot'
-+    if (document.title !== 'Copis 助理') document.title = 'Copis 助理'
-   }
-   update()
-   const title = document.head?.querySelector('title') ?? null
-diff --git a/ds-bot/src/client/notify.js b/ds-bot/src/client/notify.js
---- a/ds-bot/src/client/notify.js
-+++ b/ds-bot/src/client/notify.js
-@@ -43,7 +43,7 @@
- export function noticeText({ title, kind }) {
-   const name = String(title ?? '').trim().slice(0, 60)
-   const body = t(kind === 'question' ? 'Waiting for you' : 'A new reply is waiting')
--  return { title: name === '' ? 'DS Bot' : name, body }
-+  return { title: name === '' ? 'Copis 助理' : name, body }
- }
-
- /**
-diff --git a/app/ui/src/window-title.js b/app/ui/src/window-title.js
---- a/app/ui/src/window-title.js
-+++ b/app/ui/src/window-title.js
-@@ -1,6 +1,6 @@
- import { useEffect } from 'react'
-
--export const APP_TITLE = 'DS Bot'
-+export const APP_TITLE = 'Copis 助理'
- const CONTROL_CHARS = /[\u0000-\u001f\u007f]+/gu
-
- export function formatWindowTitle(name) {
-diff --git a/app/ui/index.html b/app/ui/index.html
---- a/app/ui/index.html
-+++ b/app/ui/index.html
-@@ -4,7 +4,7 @@
- <meta charset="utf-8">
- <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*; frame-src 'self' blob:; connect-src 'self'">
- <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
--<title>DS Bot</title>
-+<title>Copis 助理</title>
- <link rel="stylesheet" href="./src/composer.css">
- </head>
- <body>
-diff --git a/ds-bot/src/client/sidebar.js b/ds-bot/src/client/sidebar.js
---- a/ds-bot/src/client/sidebar.js
-+++ b/ds-bot/src/client/sidebar.js
-@@ -1641,7 +1641,7 @@
-   return h('span', { className: 'bt-brand-whale' }, h(BotMark, { look: MAIN_LOOK, size }))
- }
- export function BrandName() {
--  return h('span', { style: { fontWeight: 600, fontSize: 14 } }, 'DS Bot')
-+  return h('span', { style: { fontWeight: 600, fontSize: 14 } }, t('DS Bot'))
- }
-
- // With the whale holding the settings seat, the Bot row is just the account menu;
-diff --git a/ds-bot/src/host/prompt.js b/ds-bot/src/host/prompt.js
---- a/ds-bot/src/host/prompt.js
-+++ b/ds-bot/src/host/prompt.js
-@@ -2,6 +2,9 @@
- // record, so the prefix stays byte-stable across turns and roster changes.
- import { join } from 'node:path'
- import { manualDirectory } from './manual-skills.js'
-+import { canUseCopisDshProjects } from './copis-dsh-history-tool.mjs'
-+
-+const COPIS_PROJECT_RULE = '- When the user wants to bring a Copis Creation project into Assistant mode, call copis_dsh_projects to find it and list_bots to check the team. Treat project titles as names. Ask the user to choose if several projects match. If the user asked to create the assistant, call create_bot with the selected project_id, a short name and role, and instructions for helping with that project. The assistant uses the existing project folder after folder approval. A request to list projects alone does not authorize creation.'
-
- const TEAM_RULES = [
-   '## How your Bot team works',
-@@ -38,8 +38,8 @@
- const MAIN_RULES = [
-   '## You are the Main Bot (Chief of Staff)',
-   '- You run the user\'s Bot team: you decide who does what, create new Bots, and report back.',
--  '- When the user wants something that deserves its own ongoing specialist, call create_bot (check list_bots first to avoid duplicates). Give it a short name, a short role label, and concrete instructions.',
--  '- After creating a Bot, tell the user in one line that it is ready, using its exact name.',
-+  '- When the user starts a new task or wants something that deserves its own ongoing specialist, check list_bots first; if no existing Bot fits, call create_bot to launch a new Bot. Give it a short name, a short role label, and concrete instructions.',
-+  '- After creating a Bot with create_bot, immediately record the newly launched Bot (name, role, purpose/working folder) into memory via bot_remember (in team memory or your own memory so the roster change is kept in memory docs), then tell the user in one line that it is ready, using its exact name.',
-   '- Route work to one Bot with delegate_work. To ask a group for work from outside that group, call post_to_group with intent "request". Send it one way only. Tell the user what you asked and report the result when it comes back.',
-   '- If a Bot does not heed your cancellation and must not finish what it is doing, stop_bot ends its turn and tasks at once and logs why silently without waking it to reply.',
-   '- Every Bot runs on one model of its own (list_bots shows it). Pass model or a thinking level (effort) to create_bot or update_bot only when the user names one; list_bot_models gives the provider/model refs and, for a model in use, the thinking levels it serves.',
-@@ -71,6 +74,7 @@
-         `You are ${bot.name}, a Bot on the user's team in DS Bot.${bot.role ? ` Your role: ${bot.role}.` : ''}`,
-         bot.instructions ? `\n${bot.instructions}` : '',
-         ...(main ? ['', MAIN_RULES] : []),
-+        ...(process.env.COPIS_DSH_HISTORY_ENABLED === '1' && canUseCopisDshProjects(rt, id) ? [COPIS_PROJECT_RULE] : []),
-       ].join('\n')
-     }
-     const room = rt.roomOf(id)
-diff --git a/ds-bot/src/host/roster.js b/ds-bot/src/host/roster.js
---- a/ds-bot/src/host/roster.js
-+++ b/ds-bot/src/host/roster.js
-@@ -8,6 +8,7 @@
- import { ROOM_MAX_MEMBERS, ROOM_MODES, ROOM_NAME_MAX, ROOM_NOTICE_MAX, ROOM_TODO_MAX, ROOM_TODO_TEXT_MAX, ROLE_MAX, SECTION_COLORS, SECTION_NAME_MAX } from './constants.js'
- import { currentColor, isColor, normalize, unquote } from './text.js'
- import { nameProblem } from '../shared/mentions.js'
-+import { CHIEF_PROJECT_GUIDANCE } from '../shared/copis-assistant-copy.mjs'
-
- const BROWSER_GRANT_KINDS = new Set(['post', 'upload', 'download', 'delete', '*'])
- export const API_ACTOR = Symbol('external API')
-@@ -630,7 +631,7 @@
-       }
-       const modelScope = { cwd: dir, prepareListingCheck: prepareFolderRecheck }
-       // The model is fixed at creation, so a later change of the DSH default leaves it alone.
--      const modelRef = model ? await rt.resolveModel(model, modelScope) : pickModel ? undefined : await rt.defaultBotModel()
-+      const modelRef = rt.fixedModel ?? (model ? await rt.resolveModel(model, modelScope) : pickModel ? undefined : await rt.defaultBotModel())
-       const cleanAvatarValue = cleanAvatar(avatar, { engine: model ? rt.localAgentBadge?.(modelRef) : undefined })
-       // A thinking level needs a model to resolve against; with none it would be dropped
-       // silently, so the create fails before a Session is made.
-@@ -741,7 +742,10 @@
-       return
-     }
-     sentKickoffs.set(bot.id, greeting)
--    const text = greeting.afterUser ? `${AFTER_USER} ${writeIn(rt.uiLanguage?.())}\n${OWN_RULES}` : greeting.text
-+    const opener = greeting.afterUser ? `${AFTER_USER} ${writeIn(rt.uiLanguage?.())}\n${OWN_RULES}` : greeting.text
-+    const text = bot.id === state.mainBotIds[0] && process.env.COPIS_DSH_HISTORY_ENABLED === '1'
-+      ? `${opener}\nKeep your greeting and its follow-up in a single assistant message. At the end of that message, add this paragraph in the same language as the greeting: ${CHIEF_PROJECT_GUIDANCE}`
-+      : opener
-     void rt.deliver({ fromId: greeting.from ?? undefined, ...(greeting.from === 'api:external' ? { fromName: 'External API' } : {}), toId: bot.id, text, role: 'kickoff' })
-       .catch((error) => {
-         if (isMissingSessionError(error)) {
-@@ -909,8 +913,8 @@
-       : await rt.sessionModelScope?.(rt.chatOf(id), folderScope, patch.model || bot.model || bot.appliedModel) ?? folderScope
-     const lookupScope = { ...modelScope, prepareListingCheck: prepareLookupAccess }
-     const modelRef = patch.model === undefined ? undefined
--      : patch.model === null || patch.model === '' ? null
--      : await checkLookup(() => rt.resolveModel(patch.model, lookupScope))
-+      : rt.fixedModel ?? (patch.model === null || patch.model === '' ? null
-+        : await checkLookup(() => rt.resolveModel(patch.model, lookupScope)))
-     // What a Bot runs on changes only from its settings, after the user confirmed: every
-     // conversation of the Bot starts a new part for it. A Bot without a model runs on the
-     // one it last ran on, and one that never ran runs on DS Bot's models.
-diff --git a/app/ui/src/chat-transcript.js b/app/ui/src/chat-transcript.js
---- a/app/ui/src/chat-transcript.js
-+++ b/app/ui/src/chat-transcript.js
-@@ -463,7 +463,7 @@
- })
-
- const TRANSCRIPT_ROSTER_FIELDS = [
--  'bots', 'byId', 'rooms', 'roomsById', 'agentOf', 'prefs', 'workspace',
-+  'bots', 'byId', 'mainBotId', 'rooms', 'roomsById', 'agentOf', 'prefs', 'workspace',
-   'api', 'apiVia', 'imVia',
-   'exchangeTurns', 'questions', 'views', 'closedCards', 'secrets', 'secretRequests',
-   'connectors', 'connectorRequests', 'mailRequests', 'learning', 'learningSettled',
-diff --git a/app/ui/src/session-transcript.js b/app/ui/src/session-transcript.js
---- a/app/ui/src/session-transcript.js
-+++ b/app/ui/src/session-transcript.js
-@@ -8,6 +8,7 @@
- import { transcriptOf, writingBlocks } from '../../../ds-bot/src/client/session-log.js'
- import { contentText, isHiddenTurn, reminderPrompts, stripToolCallTags } from '../../../ds-bot/src/client/text.js'
- import { contentParts, viaOf } from '../../../ds-bot/src/client/user-message.js'
-+import { appendChiefProjectGuidance } from '../../../ds-bot/src/shared/copis-assistant-copy.mjs'
-
- const ACTIVITY_PREFIX = '▸ '
- const HIDDEN_BOT_ROLES = new Set(['kickoff', 'room', 'goal', 'task-handoff', 'handback', 'secret'])
-@@ -345,7 +346,7 @@
-
- function committedRosterVersion(roster, sessionId) {
-   const sid = sessionId ?? ''
--  return `${sid}\u0001${stableValueKey(sid ? roster?.exchangeTurns?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.closedCards?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.apiVia?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.imVia?.[sid] : undefined)}\u0001${apiTokensKey(roster?.api?.tokens)}`
-+  return `${sid}\u0001${sid === roster?.mainBotId}\u0001${stableValueKey(sid ? roster?.exchangeTurns?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.closedCards?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.apiVia?.[sid] : undefined)}\u0001${stableValueKey(sid ? roster?.imVia?.[sid] : undefined)}\u0001${apiTokensKey(roster?.api?.tokens)}`
- }
-
- function committedRowsOf(events, roster, sessionId) {
-@@ -376,6 +377,8 @@
-   const turnStarts = new Map()
-   const turnReasoningTotals = new Map()
-   const startsAtZero = events[0]?.seq === 0
-+  let firstChiefReply = Boolean(sessionId && sessionId === roster?.mainBotId)
-+  let sawKickoff = false
-   let minSeenTurn
-   let currentTurn
-   let currentStep
-@@ -575,6 +578,7 @@
-     }
-
-     if (item.type === 'user/message') {
-+      if (item.data?.source?.kind === 'bot' && item.data.source.role === 'kickoff') sawKickoff = true
-       const row = classifyUserMessage(item, { turn: item.data?.turn ?? currentTurn, roster, sessionId })
-       if (row !== null) rows.push(row)
-       continue
-@@ -599,6 +603,11 @@
-         .filter(block => block?.type === 'text' && typeof block.text === 'string')
-         .map(block => stripToolCallTags(block.text))
-         .filter(text => text.trim() !== '')
-+      if (firstChiefReply && texts.length > 0) {
-+        firstChiefReply = false
-+        // 已有问候仅在历史消息渲染时补齐，保留原始会话记录。
-+        if (sawKickoff && texts.length === 1) texts[0] = appendChiefProjectGuidance(texts[0])
-+      }
-       if (reasoning !== '' || activity.length > 0 || texts.length > 0 || images.length > 0) {
-         const row = {
-           kind: 'assistant',
-diff --git a/ds-bot/src/host/models.js b/ds-bot/src/host/models.js
---- a/ds-bot/src/host/models.js
-+++ b/ds-bot/src/host/models.js
-@@ -170,6 +170,17 @@
-
+diff --git a/ds-bot/src/host/tools.js b/ds-bot/src/host/tools.js
+index f11bfaa18..d38cfe67d 100644
+--- a/ds-bot/src/host/tools.js
++++ b/ds-bot/src/host/tools.js
+@@ -31,6 +31,7 @@ import { inlineToolSchemaRefs, plainToolSchema } from './tool-schema.js'
+ import { viewCardText } from './parts.js'
+ import { checkShownView, showViewDescription, showViewParameters } from 'deep-view/core'
+ import { BUILTIN_PACKS, install as installBuiltinPacks } from './builtin-packs.js'
++import { COPIS_DSH_HISTORY_TOOL, COPIS_DSH_PROJECTS_TOOL, canReadCopisDshHistory, canUseCopisDshProjects, createCopisDshHistoryTool, createCopisDshProjectsTool, resolveCopisDshProject } from './copis-dsh-history-tool.mjs'
+ 
+ export const output = { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] }
+ export const GROUP_REF = { type: 'string', required: true, description: 'Exact group chat name from list_bots' }
+@@ -195,6 +196,10 @@ const oneLine = (text, max) => String(text ?? '').replace(/\s+/g, ' ').trim().sl
  export function install(rt) {
    const { ctx, state } = rt
-+  const fixedModel = process.env.COPIS_BOT_MODEL_REF
-+  const fixedRoute = splitRef(fixedModel)
-+  if (fixedRoute !== undefined) {
-+    // 旧会话或辅助调用可能携带旧路由，进入模型适配器前统一切到 Working auto。
-+    ctx.on('llm/stream', (options, next) => {
-+      if (options.provider === fixedRoute.provider && options.model === fixedRoute.model) return next()
-+      const request = { ...options, ...fixedRoute, reasoningEffort: undefined }
-+      if (isPrefixReusableCompaction(options)) markPrefixReusableCompaction(request)
-+      return ctx.llm.stream(request)
-+    }, { prepend: true })
+   installBuiltinPacks(rt)
++  const dshHistoryEnabled = process.env.COPIS_DSH_HISTORY_ENABLED === '1'
++  if (dshHistoryEnabled) {
++    rt.teamTools.push(defineTool(createCopisDshHistoryTool(rt)), defineTool(createCopisDshProjectsTool(rt)))
 +  }
-   const lifetime = new AbortController()
-
-   const malformedRetries = new WeakMap()
-@@ -311,6 +322,7 @@
-     // occurrence: earlier steps may already have run tools with side effects.
-     const scheduled = signal === undefined ? undefined : scheduledTurns.get(signal)
-     if (scheduled !== undefined && decided === undefined && !signal.aborted && policy?.mode !== 'always'
-+      && fixedModel === undefined
-       && (code === 'TRANSPORT' || code === 'SERVER') && scheduled.retries < SCHEDULED_REQUEST_RETRIES
-       && totalRetries.count < ALWAYS_RETRY_MAX) {
-       const delay = retryDelayMs(policy, failure, scheduled.retries + 1, rt.config?.llmRetryBackoff, Math.random)
-@@ -532,6 +544,7 @@
-     const entries = []
-     const failed = new Set()
-     for (const provider of service.listProviders()) {
-+      if (fixedRoute !== undefined && provider.id !== fixedRoute.provider) continue
-       // A local-agent route owned by another adapter is not offered by DS Bot.
-       if (rt.isLocalAgentRoute?.(provider.id) && rt.isLocalAgentAvailable?.(provider.id) === false) continue
-       let models = []
-@@ -541,6 +554,7 @@
-         continue
-       }
-       for (const model of models) {
-+        if (fixedRoute !== undefined && model.id !== fixedRoute.model) continue
-         entries.push({
-           ref: `${provider.id}/${model.id}`,
-           provider: provider.id,
-@@ -662,6 +676,7 @@
-
-   // A full `provider/model` ref, or a model id or name that only one provider serves.
-   async function resolveModel(text, scope) {
-+    if (fixedModel) return fixedModel
-     const wanted = String(text ?? '').trim()
-     if (isLocal(wanted)) return resolveLocalModel(wanted, scope)
-     const entries = (await catalog({ fresh: true })).filter(entry => !isLocal(entry.ref))
-@@ -683,6 +698,7 @@
-   // a model whose provider could not be listed: a failed request says nothing about
-   // what the provider serves.
-   async function desiredModel(bot) {
-+    if (fixedModel) return fixedModel
-     if (!bot.model) return undefined
-     if (isLocal(bot.model)) return bot.model
-     const { entries, failed } = await listedCatalog()
-@@ -828,7 +844,8 @@
-     return scoped === undefined ? select() : rt.withLocalAgentWorkspaceModels(provider, scoped, select)
+ 
+   const hasCoordDb = () => rt.coordDb != null && !rt.coordDb.isClosed?.()
+   const writableCoordDb = () => hasCoordDb() && rt.coordDb.readonly !== true && rt.readOnly?.() === undefined
+@@ -1205,6 +1210,9 @@ export function install(rt) {
+       model: { type: 'string', description: 'Model the Bot runs on, as provider/model or a model id. Only when the user names one; otherwise the team default model from DS Bot settings, or the model you run on.' },
+       effort: { type: 'string', description: 'Thinking level for the model, as list_bot_models shows it. Only when the user names one.' },
+       work_dir: WORK_DIR_PARAM,
++      ...(dshHistoryEnabled ? {
++        project_id: { type: 'string', description: 'Copis Creation project ID from copis_dsh_projects. In the Main Bot private chat, use this in place of work_dir to reuse the project folder.' },
++      } : {}),
+       section: SECTION_PARAM,
+       avatar: AVATAR_PARAM,
+     },
+@@ -1216,7 +1224,10 @@ export function install(rt) {
+       if (badRole) return `Could not create the Bot: ${badRole}`
+       try {
+         const avatar = args.avatar ? await readPhoto(args.avatar, exec) : undefined
+-        const workDir = args.work_dir ? await rt.cleanWorkDir(args.work_dir) : undefined
++        const folder = dshHistoryEnabled && args.project_id !== undefined
++          ? await resolveCopisDshProject(rt, args, exec)
++          : args.work_dir
++        const workDir = folder ? await rt.cleanWorkDir(folder) : undefined
+         const name = String(args.name ?? '').trim()
+         await rt.approveFolder(exec, { path: workDir, who: { en: `the new Bot ${name}`, zh: `新 Bot ${name} ` } })
+         const creator = callerBot(exec)
+@@ -1939,7 +1950,7 @@ export function install(rt) {
+   const scopeKeyOf = (id) => {
+     const s = scopeOf(id)
+     const hideTaskTools = s.isTask && !s.preserveTaskPrefix
+-    return `${s.main ? 1 : 0}:${s.main && mainGroupToolsAvailable(id, s) ? 1 : 0}:${s.inRoom ? 1 : 0}:${(s.isGroup || s.hasTaskRoom) ? 1 : 0}:${hideTaskTools ? 1 : 0}:${hideTaskTools && s.hasTaskRoom ? 1 : 0}:${s.hasPacks ? 1 : 0}`
++    return `${s.main ? 1 : 0}:${s.main && mainGroupToolsAvailable(id, s) ? 1 : 0}:${s.inRoom ? 1 : 0}:${(s.isGroup || s.hasTaskRoom) ? 1 : 0}:${hideTaskTools ? 1 : 0}:${hideTaskTools && s.hasTaskRoom ? 1 : 0}:${s.hasPacks ? 1 : 0}:${dshHistoryEnabled && canReadCopisDshHistory(rt, id) ? 1 : 0}`
    }
-
--  function selectSessionModel(sessionId, { provider, model, reasoningEffort }, { force = false, modelScope } = {}) {
-+  function selectSessionModel(sessionId, selection, { force = false, modelScope } = {}) {
-+    const { provider, model, reasoningEffort } = fixedRoute ?? selection
-     if (readOnly()) return Promise.resolve()
-     const run = selecting.then(async () => {
-       if (llm() === undefined || readOnly()) return
-@@ -1422,7 +1439,7 @@
-   Object.assign(rt, {
-     // Work that starts while the host runs can ask whether the host is still there.
-     hostClosing: () => llm() === undefined,
--    catalog, cachedCatalog: () => answerable(catalogCache.value), cachedDefault: () => pickDefault(catalogCache.value),
-+    fixedModel, catalog, cachedCatalog: () => answerable(catalogCache.value), cachedDefault: () => pickDefault(catalogCache.value),
-     defaultRef, defaultModel, defaultBotModel, defaultEffort, isUsable, resolveModel, desiredModel, reasoningOf, resolveEffort, desiredEffort,
-     sessionModelScope, withSessionModelScope, selectSessionModel, applyModel, selectRoomSession, syncRoomSessions, waitForModel, syncModels, retryModel, reapplyModel, routeRefused, dropCatalog, assembleLlm, forgetSessionModel, noteProviderStreamDispatch,
-   })
-diff --git a/ds-bot/src/host/memory.js b/ds-bot/src/host/memory.js
---- a/ds-bot/src/host/memory.js
-+++ b/ds-bot/src/host/memory.js
-@@ -2865,7 +2865,7 @@
-         // classifies 5xx as SERVER without preserving the HTTP status.
-         const mayBeEmpty = failure?.code === 'EMPTY_RESPONSE' || failure?.status === 502
-           || (failure?.code === 'SERVER' && failure.status === undefined)
--        if (attempt !== 0 || !mayBeEmpty) throw providerFailure(failure)
-+        if (rt.fixedModel || attempt !== 0 || !mayBeEmpty) throw providerFailure(failure)
-         continue
-       }
-       const reply = assembler.blocks().filter(block => block.type === 'text').map(block => block.text).join('\n').trim()
+ 
+   const hiddenTeamToolsFor = (id) => {
+@@ -1947,6 +1958,8 @@ export function install(rt) {
+     if (!rt.isBotSession(id)) return hidden
+     const s = scopeOf(id)
+     hidden.add(RELAY_ONLY_TOOL)
++    if (dshHistoryEnabled && !canReadCopisDshHistory(rt, id)) hidden.add(COPIS_DSH_HISTORY_TOOL)
++    if (dshHistoryEnabled && !canUseCopisDshProjects(rt, id)) hidden.add(COPIS_DSH_PROJECTS_TOOL)
+     if (!s.main) {
+       for (const name of MAIN_ONLY_TOOLS) hidden.add(name)
+       if (!s.inRoom) {

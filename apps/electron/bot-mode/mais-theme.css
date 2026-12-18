@@ -126,3 +126,26 @@ body[data-bt-os=windows] :is(.bt-leftcol, .bt-settings, .bt-q) {
   -webkit-backdrop-filter: none;
   background: var(--bt-card);
 }
+
+/* 主 Bot 图标：Mais SVG 自带圆角徽章与边框，避免圆形裁切和叠加双边框 */
+.bt-mark[data-copis-main-icon] .bt-mark-img {
+  border-radius: 0;
+  object-fit: contain;
+  box-shadow: none;
+}
+
+/* 主 Bot 及侧栏头像区域的角标、状态点与图标均不显示外框/描边 */
+.bt-mark .bt-badge,
+.bt-side .bt-dot,
+.bt-side .bt-ib-badge,
+.bt-side .bt-update-dot,
+.bt-side .bt-sec-pile-item,
+.bt-side .bt-sec-status[data-kind=working],
+.bt-side .bt-mark-img {
+  border: none;
+  box-shadow: none;
+}
+.bt-mark .bt-badge-main path {
+  stroke: none;
+  stroke-width: 0;
+}

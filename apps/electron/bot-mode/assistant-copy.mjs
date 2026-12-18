@@ -25,3 +25,28 @@ export function migrateMainAssistant(state) {
   Object.assign(primary, MAIN_ASSISTANT)
   return true
 }
+
+/**
+ * 一次性将旧版主助理默认鲸鱼头像迁移为 Mais SVG 图标，
+ * 并在内置图标更新时同步刷新仍在使用旧版内置图标的主助理（不覆盖用户自定义头像）。
+ */
+export function migrateMainAssistantIcon(state, iconDataUrl) {
+  if (typeof iconDataUrl !== 'string' || iconDataUrl === '') return false
+  if (state?.copisMainIcon === iconDataUrl) return false
+  const primary = state?.bots?.[state?.mainBotIds?.[0]]
+  if (!primary) return false
+
+  const firstMigration = state.copisMainIconStored !== true
+  const isDefaultLook = !primary.avatar?.image && (!primary.avatar?.shape || primary.avatar.shape === 'whale')
+  const isPreviousBuiltInIcon = typeof primary.avatar?.image === 'string' && (
+    primary.avatar.image === state.copisMainIcon
+    || (state.copisMainIcon === undefined && primary.avatar.image.startsWith('data:image/svg+xml;base64,'))
+  )
+
+  if ((firstMigration && isDefaultLook) || isPreviousBuiltInIcon) {
+    primary.avatar = { ...(primary.avatar ?? {}), image: iconDataUrl }
+  }
+  state.copisMainIconStored = true
+  state.copisMainIcon = iconDataUrl
+  return true
+}
